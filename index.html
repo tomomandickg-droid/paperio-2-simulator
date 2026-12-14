@@ -1,0 +1,2070 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#080c18">
+<title>Paper.io 2 — Hybrid-Casual LiveOps &amp; Monetization Simulator</title>
+<meta name="description" content="Interactive product-management case study: model a LiveOps package for a hybrid-casual game, size the A/B test that proves it, and export the event spec. Unofficial; all numbers are illustrative.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2032%2032%27%3E%3Crect%20width%3D%2732%27%20height%3D%2732%27%20rx%3D%277%27%20fill%3D%27%23080c18%27/%3E%3Crect%20x%3D%276%27%20y%3D%2716%27%20width%3D%2710%27%20height%3D%2710%27%20fill%3D%27%239887ef%27%20fill-opacity%3D%27.45%27/%3E%3Cpath%20d%3D%27M11%2016V8h13v14H16%27%20fill%3D%27none%27%20stroke%3D%27%239887ef%27%20stroke-width%3D%272.6%27%20stroke-linejoin%3D%27round%27/%3E%3C/svg%3E">
+<style>
+:root{
+  color-scheme:dark;
+  --plane:#080c18; --surface:#0f1526; --surface-2:#141c32; --surface-3:#1a2440;
+  --line:#1c2745; --grid:#1f2a47; --axis:#2f3d66;
+  --ink:#e9edf7; --ink-2:#a3aecb; --ink-3:#7684a6;
+  --c-iaa:#338ced; --c-iap:#e76624; --c-base:#8691b0; --c-live:#9887ef;
+  --good:#53c556; --bad:#f0787a;
+  --accent:#9887ef; --accent-ink:#0b0f1c; --focus:#c3b9ff;
+  --font:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--plane);color:var(--ink);font:15px/1.5 var(--font);min-height:100vh}
+h1,h2,h3,h4,p,dl,dd,ul,figure{margin:0}
+ul{padding:0;list-style:none}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.sr-only{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+.skip{position:absolute;left:12px;top:-60px;background:var(--accent);color:var(--accent-ink);padding:8px 12px;border-radius:8px;z-index:200;font-weight:600}
+.skip:focus{top:12px}
+.wrap{max-width:1280px;margin:0 auto;padding:0 24px}
+[hidden]{display:none!important}
+
+/* ---------- header ---------- */
+.top{position:relative;padding-top:30px;overflow:hidden}
+.top::before{content:"";position:absolute;inset:0;background-image:radial-gradient(rgba(163,174,203,.16) 1px,transparent 1.3px);background-size:22px 22px;-webkit-mask-image:linear-gradient(to bottom,#000 0,transparent 92%);mask-image:linear-gradient(to bottom,#000 0,transparent 92%);pointer-events:none}
+.top-row{position:relative;display:flex;justify-content:space-between;align-items:flex-end;gap:24px;padding-bottom:22px}
+h1{display:flex;flex-direction:column;gap:6px}
+.h1-a{font-size:clamp(30px,4vw,40px);font-weight:750;letter-spacing:-.02em;line-height:1.05}
+.h1-b{font-size:clamp(16px,2vw,20px);font-weight:500;color:var(--ink-2);letter-spacing:-.005em}
+.lede{margin-top:14px;max-width:62ch;color:var(--ink-2)}
+.disc{margin-top:10px;max-width:68ch;color:var(--ink-3);font-size:13px}
+.board{flex:none;color:var(--ink-3)}
+.board .home{fill:rgba(152,135,239,.16);stroke:var(--c-live);stroke-opacity:.45}
+.board .capture{fill:rgba(152,135,239,.30);opacity:0;animation:fillin .6s 1.55s ease forwards}
+.board .trail{fill:none;stroke:var(--c-live);stroke-width:2;stroke-linejoin:round;stroke-linecap:round;stroke-dasharray:1;stroke-dashoffset:1;animation:draw 1.3s .3s cubic-bezier(.45,.05,.3,1) forwards}
+.board .head{fill:var(--ink);stroke:var(--plane);stroke-width:2;opacity:0;animation:fillin .2s 1.55s ease forwards}
+@keyframes draw{to{stroke-dashoffset:0}}
+@keyframes fillin{to{opacity:1}}
+@media (prefers-reduced-motion:reduce){.board .capture,.board .head{animation:none;opacity:1}.board .trail{animation:none;stroke-dashoffset:0}}
+
+.tabbar{position:sticky;top:0;z-index:30;background:rgba(8,12,24,.9);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.tabs{display:flex;gap:2px;overflow-x:auto}
+.tab{background:none;border:0;color:var(--ink-2);font-weight:600;font-size:14px;padding:14px 14px 13px;position:relative;cursor:pointer;white-space:nowrap}
+.tab:hover{color:var(--ink)}
+.tab[aria-selected=true]{color:var(--ink)}
+.tab[aria-selected=true]::after{content:"";position:absolute;left:10px;right:10px;bottom:-1px;height:2px;background:var(--accent);border-radius:2px}
+
+main{padding:26px 0 56px}
+
+/* ---------- module layouts ---------- */
+.mod-grid{display:grid;grid-template-columns:344px minmax(0,1fr);grid-template-areas:"controls head" "controls body";gap:22px 32px;align-items:start}
+.controls{grid-area:controls;position:sticky;top:70px;max-height:calc(100vh - 86px);overflow-y:auto;overscroll-behavior:contain;padding-right:6px;scrollbar-width:thin;scrollbar-color:var(--axis) transparent}
+.mod-head{grid-area:head;min-width:0}
+.mod-body{grid-area:body;min-width:0}
+@media (max-width:1000px){
+  .mod-grid{grid-template-columns:minmax(0,1fr);grid-template-areas:"head" "controls" "body"}
+  .controls{position:static;max-height:none;overflow:visible;padding-right:0}
+  .wrap{padding:0 16px}
+  .board{display:none}
+}
+@media (min-width:641px) and (max-width:1000px){
+  .controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:28px;align-items:start}
+  .controls .group:nth-child(2){border-top:0;padding-top:0}
+  .controls #g-audience{grid-row:span 2}
+  .controls #g-ab-main,.controls #g-ab-traffic{grid-row:auto}
+  .controls .reset{grid-column:1/-1;justify-self:start}
+}
+@media (max-width:640px){
+  .top{padding-top:18px}
+  .top-row{padding-bottom:12px}
+  .lede{margin-top:10px;font-size:14px}
+  .disc{font-size:12.5px;margin-top:8px}
+  .tab{padding:13px 10px 12px;font-size:13.5px}
+  .tab[aria-selected=true]::after{left:6px;right:6px}
+}
+
+/* ---------- controls ---------- */
+.panel-h{font-size:15px;font-weight:650;margin-bottom:4px}
+.panel-sub{color:var(--ink-3);font-size:13px;margin-bottom:12px}
+.group{padding:12px 0;border-top:1px solid var(--line)}
+.group:first-child{border-top:0;padding-top:0}
+.group-h{font-size:13px;font-weight:650;color:var(--ink-2);margin-bottom:8px}
+.field{margin-bottom:9px}
+.field:last-child{margin-bottom:0}
+.field-top{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:0}
+.field label{font-size:13.5px;color:var(--ink)}
+.num{display:inline-flex;align-items:center;gap:6px;color:var(--ink-3);font-size:12.5px}
+.num input{width:86px;text-align:right;color:var(--ink);background:var(--surface-2);border:1px solid var(--line);border-radius:6px;padding:5px 8px;font-weight:600;font-size:13px;font-variant-numeric:tabular-nums;-moz-appearance:textfield}
+.num input::-webkit-outer-spin-button,.num input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.num input:hover{border-color:var(--axis)}
+.num .unit{min-width:14px}
+.hint{color:var(--ink-3);font-size:12px;margin-top:2px}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:22px;margin:0;background:transparent;cursor:pointer;--p:50%}
+input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:linear-gradient(to right,#5d6ea1 var(--p),#222d4d var(--p))}
+input[type=range]::-moz-range-track{height:4px;border-radius:2px;background:#222d4d}
+input[type=range]::-moz-range-progress{height:4px;border-radius:2px;background:#5d6ea1}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;border-radius:50%;background:var(--ink);border:3px solid var(--surface);box-shadow:0 0 0 1px var(--axis);margin-top:-7px}
+input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:50%;background:var(--ink);border:3px solid var(--surface);box-shadow:0 0 0 1px var(--axis)}
+input[type=range]:focus-visible{outline:none}
+input[type=range]:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 2px var(--focus)}
+input[type=range]:focus-visible::-moz-range-thumb{box-shadow:0 0 0 2px var(--focus)}
+.note-live{color:var(--ink-3);font-size:12px;margin-top:6px}
+.note-live:empty{display:none}
+details.adv{margin-top:2px}
+details.adv>summary{cursor:pointer;color:var(--ink-2);font-size:13px;padding:4px 0;list-style:none}
+details.adv>summary::-webkit-details-marker{display:none}
+details.adv>summary::before{content:"+";display:inline-block;width:16px;color:var(--ink-3)}
+details.adv[open]>summary::before{content:"\2212"}
+details.adv .field{margin-top:10px}
+
+.seg-ctl{display:inline-flex;background:var(--surface-2);border:1px solid var(--line);border-radius:8px;padding:2px;gap:2px;max-width:100%}
+.seg-ctl button{background:none;border:0;color:var(--ink-2);padding:6px 11px;border-radius:6px;font-weight:600;font-size:12.5px;cursor:pointer}
+.seg-ctl button[aria-checked=true]{background:var(--surface-3);color:var(--ink);box-shadow:inset 0 0 0 1px var(--axis)}
+.seg-ctl button:hover{color:var(--ink)}
+.mode-note{color:var(--ink-3);font-size:12px;margin-top:8px}
+.mode-note:empty{display:none}
+
+.tg{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px;transition:opacity .15s}
+.tg.off .tg-fields{opacity:.45}
+.tg-top{display:flex;gap:10px;align-items:flex-start;justify-content:space-between}
+.tg-title{font-size:13.5px;font-weight:650;display:flex;align-items:center}
+.tg-k{display:inline-grid;place-items:center;flex:none;width:19px;height:19px;border-radius:5px;margin-right:8px;font-size:11px;font-weight:750;background:var(--surface-3);color:var(--ink-2);box-shadow:inset 0 0 0 1px var(--axis)}
+.tg:not(.off) .tg-k{background:var(--c-live);color:var(--accent-ink);box-shadow:none}
+.tg-desc{color:var(--ink-3);font-size:12px;margin-top:1px}
+.tg-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(84px,1fr));gap:8px 10px;padding-top:10px;align-content:start}
+.mini{display:flex;flex-direction:column}
+.mini label{display:block;font-size:11.5px;color:var(--ink-3);margin-bottom:3px}
+.mini .num{margin-top:auto}
+.mini .num{display:flex}
+.mini .num input{width:100%;min-width:0}
+.switch{position:relative;flex:none;display:inline-block;width:38px;height:22px;cursor:pointer}
+.switch input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer;width:100%;height:100%}
+.switch .trk{position:absolute;inset:0;border-radius:11px;background:#2a3556;transition:background .15s}
+.switch .thm{position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:var(--ink);transition:transform .15s}
+.switch input:checked~.trk{background:var(--c-live)}
+.switch input:checked~.thm{transform:translateX(16px);background:#0b0f1c}
+.switch input:focus-visible~.trk{outline:2px solid var(--focus);outline-offset:2px}
+.reset{margin-top:6px}
+
+/* ---------- hypotheses ---------- */
+.hyp{padding:18px 0 2px}
+.hyp-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;margin-bottom:8px}
+.hyp-top .group-h{margin:0}
+.hyp-lift{display:flex;align-items:center;gap:10px;color:var(--ink-3);font-size:12.5px}
+.hyp .mode-note{margin:0 0 12px}
+.hyp-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}
+.hyp-grid .tg{display:grid;grid-template-rows:auto 1fr}
+@supports (grid-template-rows:subgrid){.hyp-grid .tg{grid-row:span 2;grid-template-rows:subgrid;row-gap:0}}
+
+/* ---------- buttons ---------- */
+.btn{background:var(--surface-2);border:1px solid var(--axis);color:var(--ink);font-weight:600;font-size:13px;border-radius:8px;padding:8px 14px;cursor:pointer;line-height:1.2}
+.btn:hover{background:var(--surface-3)}
+.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:transparent}
+.btn.primary:hover{filter:brightness(1.08);background:var(--accent)}
+.btn.ghost{background:transparent;border-color:transparent;color:var(--ink-2)}
+.btn.ghost:hover{color:var(--ink);background:var(--surface-2)}
+.btn.sm{padding:5px 10px;font-size:12.5px}
+.btn[aria-pressed=true]{background:var(--surface-3);box-shadow:inset 0 0 0 1px var(--axis)}
+
+/* ---------- results band ---------- */
+.band{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1.6fr);gap:20px 36px;align-items:end;padding-bottom:22px;border-bottom:1px solid var(--line)}
+.hero-label{color:var(--ink-2);font-size:14px;font-weight:600}
+.hero-fig{font-size:clamp(48px,6.2vw,68px);font-weight:700;letter-spacing:-.025em;line-height:1.02;margin:4px 0 8px}
+.hero-sub{color:var(--ink-2);font-size:13.5px;max-width:42ch}
+.hero-sub b{color:var(--ink);font-weight:650}
+.tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 28px}
+.tile dt{color:var(--ink-2);font-size:13px}
+.tile .v{font-size:25px;font-weight:650;letter-spacing:-.01em;line-height:1.2;margin-top:2px}
+.tile .d{font-size:12.5px;margin-top:2px;display:flex;flex-wrap:wrap;gap:2px 8px;align-items:baseline}
+.tile .ref{color:var(--ink-3)}
+.delta{font-weight:650;white-space:nowrap}
+.delta.up{color:var(--good)}.delta.down{color:var(--bad)}.delta.flat{color:var(--ink-3)}
+.insights{display:grid;gap:10px;padding:20px 0 4px}
+.insights li{color:var(--ink-2);font-size:14px;max-width:92ch;padding-left:14px;position:relative}
+.insights li::before{content:"";position:absolute;left:0;top:.62em;width:6px;height:6px;border-radius:1px;background:var(--c-live)}
+.insights b{color:var(--ink);font-weight:650}
+@media (max-width:760px){.band{grid-template-columns:minmax(0,1fr)}}
+
+/* ---------- chart cards ---------- */
+.charts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:20px}
+.charts .wide{grid-column:1/-1}
+@media (max-width:760px){.charts{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px 16px 12px;min-width:0}
+.card-h{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:10px}
+.card-h h3{font-size:15px;font-weight:650;letter-spacing:-.005em}
+.card-h .sub{color:var(--ink-3);font-size:12.5px;margin-top:1px}
+.chart-table{max-height:340px;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--axis) transparent}
+.legend{display:flex;flex-wrap:wrap;gap:4px 16px;margin:0 0 8px;padding:0;color:var(--ink-2);font-size:12.5px}
+.lg{display:inline-flex;align-items:center;gap:7px}
+.lg-key{display:inline-block}
+.lg-key.box{width:10px;height:10px;border-radius:2px}
+.lg-key.line{width:14px;height:3px;border-radius:2px}
+.lg-key.dot{width:9px;height:9px;border-radius:50%;background:var(--ink)}
+.viz .plot{position:relative;width:100%;touch-action:pan-y;outline-offset:0;border-radius:6px}
+.viz .plot svg{display:block;max-width:100%;overflow:visible}
+.viz text{font:500 11.5px var(--font);fill:var(--ink-2)}
+.viz .tick{font-variant-numeric:tabular-nums;fill:var(--ink-3)}
+.viz .grid{stroke:var(--grid);stroke-width:1;shape-rendering:crispEdges}
+.viz .axis{stroke:var(--axis);stroke-width:1;shape-rendering:crispEdges}
+.viz .ln{fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.viz .dot{stroke:var(--surface);stroke-width:2}
+.viz .dot.net{fill:var(--ink)}
+.viz .xh{stroke:var(--axis);stroke-width:1;shape-rendering:crispEdges}
+.viz .lbl{font-weight:650;fill:var(--ink);paint-order:stroke;stroke:var(--surface);stroke-width:3px;stroke-linejoin:round}
+.viz .rlabel{font:600 12.5px var(--font);fill:var(--ink);paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round}
+.viz .rsub{font:500 11px var(--font);fill:var(--ink-3);paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round}
+.viz .row{outline:none}
+.viz .row.dim{opacity:.4}
+.viz .row:hover .seg,.viz .row:focus-visible .seg{filter:brightness(1.18)}
+.viz .row:focus-visible .rowhit{stroke:var(--focus);stroke-width:2;rx:6}
+.viz-tip{position:fixed;z-index:100;pointer-events:none;min-width:168px;max-width:290px;background:#0b1020;border:1px solid var(--axis);border-radius:8px;padding:9px 11px;box-shadow:0 8px 28px rgba(0,0,0,.5);font-size:12.5px}
+.tip-t{color:var(--ink-2);font-weight:600;margin-bottom:6px}
+.tip-r{display:flex;justify-content:space-between;align-items:center;gap:18px;padding:2px 0}
+.tip-l{display:flex;align-items:center;gap:7px;color:var(--ink-2)}
+.tip-v{color:var(--ink);font-weight:650;font-variant-numeric:tabular-nums}
+.tip-key{display:inline-block;flex:none}
+.tip-key.line{width:12px;height:3px;border-radius:2px}
+.tip-key.box{width:9px;height:9px;border-radius:2px}
+.tip-key.dot{width:9px;height:9px;border-radius:50%;background:var(--ink)}
+.tip-strong{border-top:1px solid var(--grid);margin-top:4px;padding-top:6px}
+.tip-strong .tip-n{color:var(--ink)}
+.tip-f{margin-top:6px;color:var(--ink-3);font-size:11.5px}
+
+/* ---------- tables ---------- */
+.table-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:tabular-nums}
+caption{text-align:left;color:var(--ink-3);font-size:12px;padding-bottom:6px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:right;vertical-align:top}
+th:first-child,td:first-child{text-align:left}
+thead th{color:var(--ink-2);font-weight:600;background:var(--surface);position:sticky;top:0}
+tbody th{font-weight:600;color:var(--ink)}
+tbody td{color:var(--ink)}
+tr.cur td,tr.cur th{background:rgba(152,135,239,.09)}
+.card .table-wrap table th:first-child{padding-left:2px}
+
+/* ---------- A/B module ---------- */
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.stack{display:grid;gap:12px}
+.err{background:rgba(240,120,122,.1);border:1px solid rgba(240,120,122,.35);color:#ffb3b4;border-radius:8px;padding:10px 12px;font-size:13px}
+.formula{color:var(--ink-3);font-size:12.5px;margin-top:14px;max-width:84ch}
+.formula code{font:12px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--ink-2)}
+.mt{margin-top:20px}
+
+/* ---------- spec module ---------- */
+.spec-bar{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:flex-end;padding-bottom:18px;border-bottom:1px solid var(--line)}
+.spec-bar .field{margin:0;min-width:180px}
+.spec-bar .field input[type=text]{width:100%;background:var(--surface-2);border:1px solid var(--line);border-radius:6px;padding:7px 9px;font-weight:600;font-size:13.5px}
+.spec-actions{display:flex;flex-wrap:wrap;gap:8px;margin-left:auto}
+.spec-wrap{display:grid;grid-template-columns:minmax(0,860px) 200px;gap:32px;margin-top:22px;justify-content:start}
+.toc{position:sticky;top:70px;align-self:start;display:grid;gap:2px;font-size:13px}
+.toc a{color:var(--ink-3);text-decoration:none;padding:4px 0 4px 10px;border-left:1px solid var(--line)}
+.toc a:hover{color:var(--ink);border-left-color:var(--c-live)}
+@media (max-width:1180px){.spec-wrap{grid-template-columns:minmax(0,1fr)}.toc{display:none}}
+.spec-title{font-size:clamp(22px,3vw,28px);font-weight:700;letter-spacing:-.015em;line-height:1.2}
+.spec-meta{display:grid;gap:4px;margin:14px 0 6px;font-size:13.5px}
+.spec-meta div{display:grid;grid-template-columns:150px 1fr;gap:12px}
+.spec-meta dt{color:var(--ink-3)}
+.spec-meta dd{color:var(--ink)}
+@media (max-width:560px){.spec-meta div{grid-template-columns:1fr;gap:0}}
+.spec-sec{padding-top:26px}
+.spec-sec h3{font-size:18px;font-weight:650;letter-spacing:-.005em;margin-bottom:10px}
+.spec-num{color:var(--ink-3);font-weight:600;margin-right:.5em}
+.spec-num::after{content:"."}
+.spec-sec p{color:var(--ink-2);margin:0 0 10px;max-width:78ch}
+.spec-sec p strong,.spec-sec li strong{color:var(--ink);font-weight:650}
+.spec-sec ul{display:grid;gap:8px;margin:0 0 12px;padding-left:18px;list-style:disc;color:var(--ink-2);max-width:78ch}
+.spec-sec li::marker{color:var(--ink-3)}
+.spec-sec .table-wrap{margin:6px 0 14px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+.spec-sec table th,.spec-sec table td{text-align:left;font-size:13px;color:var(--ink-2)}
+.spec-sec table thead th{color:var(--ink-3);font-weight:600}
+.spec-sec table tbody th{color:var(--ink)}
+.spec-sec tr:last-child th,.spec-sec tr:last-child td{border-bottom:0}
+.spec-note{border-left:2px solid var(--c-live);padding-left:12px;color:var(--ink-3)!important}
+code{font:12.5px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:var(--surface-2);border:1px solid var(--line);border-radius:4px;padding:1px 5px;color:var(--ink)}
+pre.md{margin:22px 0 0;max-width:860px;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px;overflow:auto;font:12.5px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--ink-2);white-space:pre-wrap;word-break:break-word}
+
+/* ---------- footer / misc ---------- */
+.foot{border-top:1px solid var(--line);padding:26px 0 90px;color:var(--ink-3);font-size:13px}
+.foot p{max-width:90ch;margin-bottom:8px}
+.foot b{color:var(--ink-2);font-weight:600}
+.checks{margin-top:14px}
+.checks summary{cursor:pointer;list-style:none;display:inline-flex;align-items:center;gap:8px;color:var(--ink-2);font-weight:600}
+.checks summary::-webkit-details-marker{display:none}
+.checks .badge{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;border:1px solid var(--line);background:var(--surface)}
+.checks .badge.ok{color:var(--good);border-color:rgba(83,197,86,.35)}
+.checks .badge.bad{color:var(--bad);border-color:rgba(240,120,122,.4)}
+.checks ul{display:grid;gap:6px;margin-top:12px}
+.checks li{display:grid;grid-template-columns:20px 1fr;gap:6px;color:var(--ink-2)}
+.checks li span.d{color:var(--ink-3)}
+.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:120;background:var(--surface-3);border:1px solid var(--axis);color:var(--ink);padding:10px 16px;border-radius:10px;font-size:13.5px;font-weight:600;box-shadow:0 8px 28px rgba(0,0,0,.5);max-width:calc(100vw - 32px)}
+.minibar{display:none}
+@media (max-width:1000px){
+  .minibar{display:flex;gap:4px 14px;flex-wrap:wrap;position:sticky;bottom:0;z-index:25;margin:18px -16px 0;padding:10px 16px calc(10px + env(safe-area-inset-bottom));background:rgba(15,21,38,.96);border-top:1px solid var(--axis);font-size:13px;color:var(--ink-2);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+  .minibar b{color:var(--ink);font-weight:700}
+}
+noscript .wrap{padding:24px 0;color:var(--ink-2)}
+
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the tools</a>
+
+<header class="top">
+  <div class="wrap">
+    <div class="top-row">
+      <div>
+        <h1><span class="h1-a">Paper.io 2</span><span class="sr-only"> — </span><span class="h1-b">Hybrid-Casual LiveOps &amp; Monetization Simulator</span></h1>
+        <p class="lede">Model a LiveOps package, size the A/B test that would prove it, and export the event spec. One set of assumptions runs through all three tools.</p>
+        <p class="disc">Unofficial case study. Not affiliated with or endorsed by Voodoo. Every number is an illustrative assumption, not real game data.</p>
+      </div>
+      <svg class="board" viewBox="0 0 232 92" width="232" height="92" aria-hidden="true" focusable="false">
+        <defs><pattern id="cells" width="14" height="14" patternUnits="userSpaceOnUse"><path d="M14 0H0V14" fill="none" stroke="currentColor" stroke-opacity=".28"/></pattern></defs>
+        <g transform="translate(4 4)">
+          <rect width="224" height="84" fill="url(#cells)"/>
+          <rect class="home" x="0" y="42" width="56" height="42"/>
+          <polygon class="capture" points="42,42 42,14 112,14 112,70 56,70 56,42"/>
+          <polyline class="trail" pathLength="1" points="42,42 42,14 112,14 112,70 56,70"/>
+          <circle class="head" cx="56" cy="70" r="4.5"/>
+        </g>
+      </svg>
+    </div>
+  </div>
+</header>
+
+<div class="tabbar">
+  <div class="wrap">
+    <div class="tabs" role="tablist" aria-label="Tools">
+      <button class="tab" role="tab" id="tab-simulator" type="button" aria-controls="panel-simulator" aria-selected="true">KPI simulator</button>
+      <button class="tab" role="tab" id="tab-ab-test" type="button" aria-controls="panel-ab-test" aria-selected="false" tabindex="-1">A/B calculator</button>
+      <button class="tab" role="tab" id="tab-spec" type="button" aria-controls="panel-spec" aria-selected="false" tabindex="-1">Spec generator</button>
+    </div>
+  </div>
+</div>
+
+<main id="main">
+<div class="wrap">
+
+<!-- ======================= 1. SIMULATOR ======================= -->
+<section id="panel-simulator" role="tabpanel" aria-labelledby="tab-simulator">
+  <div class="mod-grid">
+    <aside class="controls" aria-label="Baseline assumptions">
+      <div class="group" id="g-audience"><h2 class="group-h">Audience and retention</h2></div>
+      <div class="group" id="g-ads"><h2 class="group-h">Ads</h2></div>
+      <div class="group" id="g-iap"><h2 class="group-h">Purchases</h2></div>
+      <button class="btn ghost sm reset" id="sim-reset" type="button">Reset to defaults</button>
+    </aside>
+
+    <div class="mod-head">
+      <div class="band">
+        <div class="hero">
+          <p class="hero-label">LTV30 uplift per install</p>
+          <p class="hero-fig" id="k-hero">+0.0%</p>
+          <p class="hero-sub" id="k-hero-sub"></p>
+        </div>
+        <dl class="tiles">
+          <div class="tile"><dt>30-day revenue</dt><dd class="v" id="k-rev"></dd><dd class="d" id="k-rev-d"></dd></div>
+          <div class="tile"><dt>ARPDAU</dt><dd class="v" id="k-arpdau"></dd><dd class="d" id="k-arpdau-d"></dd></div>
+          <div class="tile"><dt>Day-30 DAU</dt><dd class="v" id="k-dau"></dd><dd class="d" id="k-dau-d"></dd></div>
+          <div class="tile"><dt>Purchases share of revenue</dt><dd class="v" id="k-mix"></dd><dd class="d" id="k-mix-d"></dd></div>
+        </dl>
+      </div>
+      <section class="hyp" aria-labelledby="hyp-h">
+        <div class="hyp-top">
+          <h2 class="group-h" id="hyp-h">LiveOps hypotheses</h2>
+          <div class="hyp-lift" id="g-lift"></div>
+        </div>
+        <p class="mode-note" id="mode-note"></p>
+        <div class="hyp-grid" id="g-liveops"></div>
+      </section>
+      <ul class="insights" id="sim-insights"></ul>
+    </div>
+
+    <div class="mod-body">
+      <div class="charts">
+        <figure class="card wide" id="card-split">
+          <div class="card-h"><div><h3>Revenue by source, 30 days</h3><p class="sub">Ad revenue (IAA) and in-app purchases (IAP), baseline against LiveOps</p></div><button class="btn ghost sm tbl-toggle" type="button" aria-pressed="false">Table</button></div>
+          <div class="chart-body"></div><div class="chart-table" hidden></div>
+        </figure>
+        <figure class="card" id="card-cum">
+          <div class="card-h"><div><h3>Cumulative revenue</h3><p class="sub">Running total by day after launch</p></div><button class="btn ghost sm tbl-toggle" type="button" aria-pressed="false">Table</button></div>
+          <div class="chart-body"></div><div class="chart-table" hidden></div>
+        </figure>
+        <figure class="card" id="card-arpdau">
+          <div class="card-h"><div><h3>ARPDAU by day</h3><p class="sub">Revenue per daily active user</p></div><button class="btn ghost sm tbl-toggle" type="button" aria-pressed="false">Table</button></div>
+          <div class="chart-body"></div><div class="chart-table" hidden></div>
+        </figure>
+        <figure class="card" id="card-ret">
+          <div class="card-h"><div><h3>Retention curve</h3><p class="sub">Share of an install cohort still playing, D1 to D30</p></div><button class="btn ghost sm tbl-toggle" type="button" aria-pressed="false">Table</button></div>
+          <div class="chart-body"></div><div class="chart-table" hidden></div>
+        </figure>
+        <figure class="card" id="card-impact">
+          <div class="card-h"><div><h3>Each toggle on its own</h3><p class="sub">30-day revenue change against baseline. Rows will not add up because toggles interact.</p></div><button class="btn ghost sm tbl-toggle" type="button" aria-pressed="false">Table</button></div>
+          <div class="chart-body"></div><div class="chart-table" hidden></div>
+        </figure>
+      </div>
+    </div>
+  </div>
+  <div class="minibar" id="minibar"></div>
+</section>
+
+<!-- ======================= 2. A/B CALCULATOR ======================= -->
+<section id="panel-ab-test" role="tabpanel" aria-labelledby="tab-ab-test" hidden>
+  <div class="mod-grid">
+    <aside class="controls" aria-label="A/B test inputs">
+      <div class="group" id="g-ab-main"><h2 class="group-h">Metric and effect size</h2></div>
+      <div class="group" id="g-ab-load">
+        <h2 class="group-h">Load a hypothesis from the simulator</h2>
+        <div class="chips" id="ab-chips"></div>
+        <p class="hint" id="ab-load-note" style="margin-top:8px">Copies the baseline rate and the lift you set there.</p>
+      </div>
+      <div class="group" id="g-ab-traffic"><h2 class="group-h">Traffic</h2></div>
+      <div class="group" id="g-ab-adv">
+        <details class="adv"><summary>Statistics settings</summary><div id="ab-adv-body"></div></details>
+      </div>
+      <button class="btn ghost sm reset" id="ab-reset" type="button">Reset to defaults</button>
+    </aside>
+
+    <div class="mod-head">
+      <div class="err" id="ab-err" role="alert" hidden></div>
+      <div class="band" id="ab-band">
+        <div class="hero">
+          <p class="hero-label">Players needed per variant</p>
+          <p class="hero-fig" id="k2-hero">0</p>
+          <p class="hero-sub" id="k2-hero-sub"></p>
+        </div>
+        <dl class="tiles">
+          <div class="tile"><dt id="k2-days-l">Days to 95% significance</dt><dd class="v" id="k2-days"></dd><dd class="d" id="k2-days-d"></dd></div>
+          <div class="tile"><dt>Total players</dt><dd class="v" id="k2-total"></dd><dd class="d" id="k2-total-d"></dd></div>
+          <div class="tile"><dt>Players entering the test per day</dt><dd class="v" id="k2-perday"></dd><dd class="d" id="k2-perday-d"></dd></div>
+          <div class="tile"><dt>Recommended runtime</dt><dd class="v" id="k2-weeks"></dd><dd class="d" id="k2-weeks-d"></dd></div>
+        </dl>
+      </div>
+    </div>
+
+    <div class="mod-body">
+      <figure class="card" id="card-ab">
+        <div class="card-h"><div><h3>Players per variant against effect size</h3><p class="sub">Smaller effects need far more players. The marked point is your setting.</p></div><button class="btn ghost sm tbl-toggle" type="button" aria-pressed="false">Table</button></div>
+        <div class="chart-body"></div><div class="chart-table" hidden></div>
+      </figure>
+      <figure class="card mt" id="card-sens">
+        <div class="card-h"><div><h3>If the effect turns out different</h3><p class="sub">Same baseline, traffic and statistics settings</p></div></div>
+        <div id="ab-sens"></div>
+      </figure>
+      <p class="formula" id="ab-formula"></p>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= 3. SPEC GENERATOR ======================= -->
+<section id="panel-spec" role="tabpanel" aria-labelledby="tab-spec" hidden>
+  <div class="spec-bar">
+    <div class="field"><label for="sp-name">Event name</label><input id="sp-name" type="text" maxlength="40" value="Territory War" autocomplete="off"></div>
+    <div class="field" id="sp-tol-mount"></div>
+    <div id="sp-view-mount"></div>
+    <div class="spec-actions">
+      <button class="btn" id="sp-dl" type="button">Download .md</button>
+      <button class="btn primary" id="sp-copy" type="button">Copy spec as Markdown</button>
+    </div>
+  </div>
+  <div class="spec-wrap" id="spec-wrap">
+    <article id="spec-doc" aria-label="Event spec"></article>
+    <nav class="toc" id="spec-toc" aria-label="Spec sections"></nav>
+  </div>
+  <pre class="md" id="spec-md" hidden tabindex="0" aria-label="Spec as Markdown"></pre>
+</section>
+
+</div>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <p><b>About this tool.</b> A product-management case study by Tomo Mandić. The product assumptions, formulas and spec are the author's; the code was generated with Claude Code and checked by the self-tests below. Inputs, lifts and thresholds are illustrative, not real Voodoo or Paper.io 2 data.</p>
+    <p>Paper.io 2 is a trademark of its owner. This page is an independent, unofficial exercise and is not affiliated with, endorsed by or sponsored by Voodoo.</p>
+    <details class="checks"><summary id="chk-sum"></summary><ul id="chk-list"></ul></details>
+  </div>
+</footer>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+<noscript><div class="wrap">This tool needs JavaScript to run the simulation.</div></noscript>
+
+<script>
+/* Paper.io 2 LiveOps & Monetization Simulator — pure model (no DOM).
+ * All numbers are illustrative assumptions; see README.md for every formula. */
+(function (root) {
+  'use strict';
+
+  var T = 30;   // projection horizon, days
+  var N = 180;  // retention curve length used to turn DAU into daily installs
+
+  /* Every adjustable input: range for sliders / number boxes + default. */
+  var PARAMS = {
+    dau:           { min: 50000, max: 3000000, step: 10000, def: 500000 },
+    d1:            { min: 10,    max: 70,      step: 0.5,   def: 38 },
+    d7:            { min: 2,     max: 50,      step: 0.5,   def: 14 },
+    d30:           { min: 0.5,   max: 30,      step: 0.5,   def: 5 },
+    interstitials: { min: 0,     max: 20,      step: 0.5,   def: 6 },
+    rewarded:      { min: 0,     max: 8,       step: 0.1,   def: 1.2 },
+    ecpm:          { min: 0.5,   max: 40,      step: 0.5,   def: 6 },
+    iapConv:       { min: 0,     max: 10,      step: 0.1,   def: 2 },
+    iapPrice:      { min: 0.99,  max: 19.99,   step: 0.5,   def: 4.99 },
+    ppp:           { min: 1,     max: 6,       step: 0.1,   def: 1.5 },
+    A_d7Lift:      { min: 0,     max: 15,      step: 0.1,   def: 2.5 },
+    A_matchesLift: { min: 0,     max: 60,      step: 1,     def: 12 },
+    B_convLift:    { min: 0,     max: 10,      step: 0.1,   def: 1.8 },
+    B_arppuLift:   { min: 0,     max: 3,       step: 0.01,  def: 0.04 },
+    B_price:       { min: 0.99,  max: 19.99,   step: 0.01,  def: 4.99 },
+    C_convLift:    { min: 0,     max: 10,      step: 0.1,   def: 1.2 },
+    C_price:       { min: 0.99,  max: 19.99,   step: 0.01,  def: 2.99 },
+    C_adCut:       { min: 0,     max: 100,     step: 5,     def: 30 }
+  };
+
+  function defaults() {
+    var d = { liftMode: 'abs', A_on: true, B_on: true, C_on: true };
+    for (var k in PARAMS) d[k] = PARAMS[k].def;
+    return d;
+  }
+
+  function clamp(x, lo, hi) { return Math.min(hi, Math.max(lo, x)); }
+  function num(x, fb) { x = Number(x); return isFinite(x) ? x : fb; }
+
+  /* Merge with defaults, clamp to ranges, keep D1 > D7 > D30. */
+  function sanitize(input) {
+    var s = defaults(), k;
+    input = input || {};
+    for (k in PARAMS) {
+      if (input[k] !== undefined) s[k] = clamp(num(input[k], PARAMS[k].def), PARAMS[k].min, PARAMS[k].max);
+    }
+    s.liftMode = input.liftMode === 'rel' ? 'rel' : 'abs';
+    ['A_on', 'B_on', 'C_on'].forEach(function (f) { if (input[f] !== undefined) s[f] = !!input[f]; });
+    s.d7 = Math.min(s.d7, s.d1 - 0.5);
+    s.d30 = Math.max(0.1, Math.min(s.d30, s.d7 - 0.5));
+    return s;
+  }
+
+  /* Retention curve R[0..n]: R(0)=1, log-log interpolation through D1, D7, D30,
+   * tail beyond D30 follows the D7→D30 slope. Inputs are percentages. */
+  function retentionCurve(d1, d7, d30, n) {
+    n = n || N;
+    var r1 = d1 / 100, r7 = d7 / 100, r30 = d30 / 100;
+    var s1 = Math.log(r7 / r1) / Math.log(7);
+    var s2 = Math.log(r30 / r7) / Math.log(30 / 7);
+    var R = new Array(n + 1);
+    R[0] = 1;
+    for (var d = 1; d <= n; d++) {
+      R[d] = d <= 7 ? r1 * Math.pow(d, s1) : r7 * Math.pow(d / 7, s2);
+    }
+    return R;
+  }
+
+  /* D7 retention after Toggle A (kept strictly below D1). */
+  function d7Effective(s) {
+    var e = s.liftMode === 'abs' ? s.d7 + s.A_d7Lift : s.d7 * (1 + s.A_d7Lift / 100);
+    return Math.min(e, s.d1 - 0.1);
+  }
+
+  /* Lifted curve: multiplier ramps linearly from 1 (day 0) to D7_eff/D7 (day 7), then constant. */
+  function liftedCurve(R, m) {
+    var Rp = new Array(R.length);
+    Rp[0] = 1;
+    for (var j = 1; j < R.length; j++) {
+      var u = 1 + (m - 1) * Math.min(j, 7) / 7;
+      Rp[j] = Math.min(R[j] * u, Rp[j - 1]);
+    }
+    return Rp;
+  }
+
+  /* Conversion lift as an absolute share of DAU. */
+  function convDelta(s, lift) {
+    return s.liftMode === 'abs' ? lift / 100 : (s.iapConv / 100) * (lift / 100);
+  }
+
+  function sum(a, from, to) {
+    var t = 0;
+    for (var i = from; i <= to; i++) t += a[i];
+    return t;
+  }
+
+  /* One 30-day scenario. f = { A, B, C } booleans. */
+  function runScenario(ctx, f) {
+    var s = ctx.s, R = ctx.R, Rp = ctx.Rp, I0 = ctx.installs;
+    var k = s.ecpm / 1000;
+    var c = s.iapConv / 100;
+    var matches = f.A ? 1 + s.A_matchesLift / 100 : 1;
+    var dB = f.B ? convDelta(s, s.B_convLift) : 0;
+    var dC = f.C ? convDelta(s, s.C_convLift) : 0;
+    var cut = s.C_adCut / 100;
+    var o = { day: [], dau: [], inter: [], rew: [], loss: [], iaa: [],
+              iapBase: [], iapB: [], iapC: [], iapArppu: [], iap: [], rev: [], arpdau: [], cum: [] };
+    var extraCum = 0, cum = 0;
+    for (var t = 1; t <= T; t++) {
+      if (f.A) extraCum += Rp[t - 1] - R[t - 1];
+      var dau = s.dau + (f.A ? I0 * extraCum : 0);
+      var inter = dau * s.interstitials * matches * k;
+      var rew = dau * s.rewarded * matches * k;
+      var loss = f.C ? cut * (dC * t / T) * inter : 0;
+      var iaa = inter + rew - loss;
+      var slice = dau / T;
+      var iapBase = slice * c * s.iapPrice * s.ppp;
+      var iapB = f.B ? slice * dB * s.B_price : 0;
+      var iapC = f.C ? slice * dC * s.C_price : 0;
+      var iapArppu = f.B ? slice * (c + dB + dC) * s.B_arppuLift : 0;
+      var iap = iapBase + iapB + iapC + iapArppu;
+      var rev = iaa + iap;
+      cum += rev;
+      o.day.push(t); o.dau.push(dau); o.inter.push(inter); o.rew.push(rew); o.loss.push(loss);
+      o.iaa.push(iaa); o.iapBase.push(iapBase); o.iapB.push(iapB); o.iapC.push(iapC);
+      o.iapArppu.push(iapArppu); o.iap.push(iap); o.rev.push(rev); o.arpdau.push(rev / dau); o.cum.push(cum);
+    }
+    var tot = {
+      iaa: sum(o.iaa, 0, T - 1), iap: sum(o.iap, 0, T - 1), rev: sum(o.rev, 0, T - 1),
+      loss: sum(o.loss, 0, T - 1), dauDays: sum(o.dau, 0, T - 1), dau30: o.dau[T - 1],
+      iapBase: sum(o.iapBase, 0, T - 1), iapB: sum(o.iapB, 0, T - 1), iapC: sum(o.iapC, 0, T - 1),
+      iapArppu: sum(o.iapArppu, 0, T - 1), inter: sum(o.inter, 0, T - 1), rew: sum(o.rew, 0, T - 1)
+    };
+    tot.arpdau = tot.rev / tot.dauDays;
+    var curve = f.A ? Rp : R;
+    tot.active30 = sum(curve, 0, T);          // expected active days in D0–D30
+    tot.ltv30 = tot.active30 * tot.arpdau;     // per install
+    o.tot = tot;
+    o.curve = curve;
+    return o;
+  }
+
+  /* Everything the UI needs for the simulator. */
+  function compute(input, opts) {
+    opts = opts || {};
+    var s = sanitize(input);
+    var R = retentionCurve(s.d1, s.d7, s.d30, N);
+    var sumR = sum(R, 0, N);
+    var installs = s.dau / sumR;
+    var d7e = d7Effective(s);
+    var m = d7e / s.d7;
+    var Rp = liftedCurve(R, m);
+    var ctx = { s: s, R: R, Rp: Rp, installs: installs };
+    var off = { A: false, B: false, C: false };
+    var live = { A: s.A_on, B: s.B_on, C: s.C_on };
+    var base = runScenario(ctx, off);
+    var scen = runScenario(ctx, live);
+    var alone = {
+      A: runScenario(ctx, { A: true, B: false, C: false }),
+      B: runScenario(ctx, { A: false, B: true, C: false }),
+      C: runScenario(ctx, { A: false, B: false, C: true })
+    };
+    function delta(x) {
+      return { iaa: x.tot.iaa - base.tot.iaa, iap: x.tot.iap - base.tot.iap, net: x.tot.rev - base.tot.rev,
+               ltv: x.tot.ltv30 / base.tot.ltv30 - 1 };
+    }
+    var out = {
+      s: s, R: R, Rp: Rp, installs: installs, d7Eff: d7e, m: m, sumR: sumR,
+      base: base, live: scen, alone: alone,
+      delta: delta(scen),
+      deltaAlone: { A: delta(alone.A), B: delta(alone.B), C: delta(alone.C) },
+      revUplift: scen.tot.rev / base.tot.rev - 1,
+      arpdauUplift: scen.tot.arpdau / base.tot.arpdau - 1,
+      ltvUplift: scen.tot.ltv30 / base.tot.ltv30 - 1
+    };
+    if (!opts.noAlt) {
+      var alt = {}; for (var k in s) alt[k] = s[k];
+      alt.liftMode = s.liftMode === 'abs' ? 'rel' : 'abs';
+      var a = compute(alt, { noAlt: true });
+      out.alt = { mode: alt.liftMode, ltvUplift: a.ltvUplift, revUplift: a.revUplift, net: a.delta.net };
+    }
+    return out;
+  }
+
+  /* ---------- A/B test maths ---------- */
+
+  /* Acklam's inverse normal CDF (relative error < 1.2e-9). */
+  function normInv(p) {
+    if (!(p > 0 && p < 1)) return NaN;
+    var a = [-3.969683028665376e+01, 2.209460984245205e+02, -2.759285104469687e+02, 1.383577518672690e+02, -3.066479806614716e+01, 2.506628277459239e+00];
+    var b = [-5.447609879822406e+01, 1.615858368580409e+02, -1.556989798598866e+02, 6.680131188771972e+01, -1.328068155288572e+01];
+    var c = [-7.784894002430293e-03, -3.223964580411365e-01, -2.400758277161838e+00, -2.549732539343734e+00, 4.374664141464968e+00, 2.938163982698783e+00];
+    var d = [7.784695709041462e-03, 3.224671290700398e-01, 2.445134137142996e+00, 3.754408661907416e+00];
+    var plow = 0.02425, phigh = 1 - plow, q, r;
+    if (p < plow) {
+      q = Math.sqrt(-2 * Math.log(p));
+      return (((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) /
+             ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1);
+    }
+    if (p <= phigh) {
+      q = p - 0.5; r = q * q;
+      return (((((a[0] * r + a[1]) * r + a[2]) * r + a[3]) * r + a[4]) * r + a[5]) * q /
+             (((((b[0] * r + b[1]) * r + b[2]) * r + b[3]) * r + b[4]) * r + 1);
+    }
+    q = Math.sqrt(-2 * Math.log(1 - p));
+    return -(((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) /
+            ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1);
+  }
+
+  /* Standard normal CDF (Abramowitz–Stegun 7.1.26 via erf, |err| < 1.5e-7). */
+  function normCdf(x) {
+    var t = 1 / (1 + 0.3275911 * Math.abs(x) / Math.SQRT2);
+    var y = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x / 2);
+    return x >= 0 ? 0.5 * (1 + y) : 0.5 * (1 - y);
+  }
+
+  /* Two-proportion z-test, per-variant sample size. confidence/power as fractions. */
+  function sampleSize(o) {
+    var conf = o.confidence == null ? 0.95 : o.confidence;
+    var power = o.power == null ? 0.8 : o.power;
+    var alpha = (1 - conf) / Math.max(1, o.comparisons || 1);   // Bonferroni across variant-vs-control comparisons
+    var za = normInv(1 - alpha / 2), zb = normInv(power);
+    var p1 = o.p1, p2 = o.p2, pb = (p1 + p2) / 2;
+    var diff = Math.abs(p2 - p1);
+    if (diff < 1e-12) return Infinity;
+    var x = za * Math.sqrt(2 * pb * (1 - pb)) + zb * Math.sqrt(p1 * (1 - p1) + p2 * (1 - p2));
+    return Math.ceil(x * x / (diff * diff));
+  }
+
+  /* Power actually achieved with n per variant (normal approximation). */
+  function achievedPower(o, n) {
+    var conf = o.confidence == null ? 0.95 : o.confidence;
+    var alpha = (1 - conf) / Math.max(1, o.comparisons || 1);
+    var za = normInv(1 - alpha / 2);
+    var p1 = o.p1, p2 = o.p2, pb = (p1 + p2) / 2;
+    var diff = Math.abs(p2 - p1);
+    return normCdf((diff * Math.sqrt(n) - za * Math.sqrt(2 * pb * (1 - pb))) / Math.sqrt(p1 * (1 - p1) + p2 * (1 - p2)));
+  }
+
+  /* Whole test design: sample size, runtime, validity messages.
+   * o: { baseline (fraction), mde (fraction or pp-fraction), mode 'rel'|'abs', confidence, power,
+   *      variants (incl. control), cohort (users/day), allocation (0..1), maturation (days) } */
+  function designTest(o) {
+    var r = { valid: false };
+    var p1 = o.baseline;
+    if (!(p1 > 0 && p1 < 1)) { r.error = 'Baseline rate must be between 0% and 100%.'; return r; }
+    if (!(o.mde > 0)) { r.error = 'Minimum detectable effect must be greater than 0.'; return r; }
+    var p2 = o.mode === 'abs' ? p1 + o.mde : p1 * (1 + o.mde);
+    if (!(p2 < 1)) { r.error = 'Baseline plus effect would reach 100% or more. Lower the effect size.'; return r; }
+    if (!(o.cohort > 0) || !(o.allocation > 0)) { r.error = 'Daily cohort size and traffic share must be above 0.'; return r; }
+    var variants = Math.max(2, o.variants || 2);
+    var comps = variants - 1;
+    var n = sampleSize({ p1: p1, p2: p2, confidence: o.confidence, power: o.power, comparisons: comps });
+    var total = n * variants;
+    var perDay = o.cohort * o.allocation;
+    var enroll = Math.ceil(total / perDay);
+    var mat = o.maturation || 0;
+    var days = enroll + mat;
+    return {
+      valid: true, p1: p1, p2: p2, absLift: p2 - p1, relLift: p2 / p1 - 1,
+      nPer: n, nTotal: total, perDay: perDay, enrollDays: enroll, maturation: mat,
+      totalDays: days, weeks: Math.ceil(days / 7), variants: variants, comparisons: comps,
+      power: achievedPower({ p1: p1, p2: p2, confidence: o.confidence, comparisons: comps }, n)
+    };
+  }
+
+  /* ---------- in-app self-checks (shown in the footer badge) ---------- */
+  function selfChecks() {
+    var checks = [];
+    function add(name, pass, detail) { checks.push({ name: name, pass: !!pass, detail: detail }); }
+    var z = normInv(0.975);
+    add('Inverse normal: z(0.975) ≈ 1.95996', Math.abs(z - 1.959964) < 1e-4, 'z = ' + z.toFixed(5));
+
+    var ref = sampleSize({ p1: 0.10, p2: 0.11, confidence: 0.95, power: 0.8, comparisons: 1 });
+    add('Sample size: 10% baseline, +10% relative needs about 14,750 per variant', Math.abs(ref - 14750) <= 5, 'n = ' + ref);
+
+    var dt = designTest({ baseline: 0.10, mde: 0.10, mode: 'rel', confidence: 0.95, power: 0.8, variants: 2, cohort: 20000, allocation: 1, maturation: 0 });
+    add('Round trip: computed n gives 80% power', dt.valid && dt.power >= 0.8 && dt.power < 0.805, 'power = ' + (dt.power * 100).toFixed(2) + '%');
+
+    var prev = Infinity, mono = true;
+    [0.05, 0.1, 0.15, 0.2, 0.3, 0.5].forEach(function (m) {
+      var n = sampleSize({ p1: 0.14, p2: 0.14 * (1 + m), confidence: 0.95, power: 0.8, comparisons: 1 });
+      if (!(n < prev)) mono = false; prev = n;
+    });
+    add('Sample size falls as the effect size grows', mono, 'checked from 5% to 50% relative effect');
+
+    var d = defaults();
+    var R = retentionCurve(d.d1, d.d7, d.d30, N), mon = true;
+    for (var i = 1; i < R.length; i++) if (R[i] > R[i - 1] + 1e-12) mon = false;
+    add('Retention curve hits D1, D7, D30 and never rises',
+        Math.abs(R[1] * 100 - d.d1) < 1e-9 && Math.abs(R[7] * 100 - d.d7) < 1e-9 && Math.abs(R[30] * 100 - d.d30) < 1e-9 && mon,
+        'D1 ' + (R[1] * 100).toFixed(1) + '%, D7 ' + (R[7] * 100).toFixed(1) + '%, D30 ' + (R[30] * 100).toFixed(1) + '%');
+
+    var inst = defaults().dau / sum(R, 0, N);
+    add('Installs × retention reproduces DAU', Math.abs(inst * sum(R, 0, N) - d.dau) < 1e-6, Math.round(inst).toLocaleString('en-US') + ' installs/day');
+
+    var off = defaults(); off.A_on = off.B_on = off.C_on = false;
+    var c0 = compute(off);
+    add('With all toggles off, revenue and LTV do not change', Math.abs(c0.delta.net) < 1e-6 && Math.abs(c0.ltvUplift) < 1e-12, 'Δ revenue = $' + c0.delta.net.toFixed(2));
+
+    var c1 = compute(defaults());
+    var splitErr = Math.abs(c1.live.tot.iaa + c1.live.tot.iap - c1.live.tot.rev) + Math.abs(c1.base.tot.iaa + c1.base.tot.iap - c1.base.tot.rev);
+    add('Ad revenue + purchases = total revenue', splitErr < 1e-6, 'max error $' + splitErr.toExponential(1));
+
+    var dC = c1.deltaAlone.C;
+    add('Toggle C alone is net-positive for revenue and LTV (defaults)', dC.net > 0 && dC.ltv > 0,
+        'Δ revenue $' + Math.round(dC.net).toLocaleString('en-US') + ', LTV ' + (dC.ltv * 100).toFixed(2) + '%');
+
+    var rel = defaults(); rel.liftMode = 'rel';
+    var cr = compute(rel);
+    add('Relative reading of lifts is more conservative than absolute', cr.ltvUplift < c1.ltvUplift,
+        'relative ' + (cr.ltvUplift * 100).toFixed(1) + '% vs absolute ' + (c1.ltvUplift * 100).toFixed(1) + '%');
+    return checks;
+  }
+
+  var Model = {
+    T: T, N: N, PARAMS: PARAMS, defaults: defaults, sanitize: sanitize, compute: compute,
+    retentionCurve: retentionCurve, d7Effective: d7Effective, convDelta: convDelta,
+    normInv: normInv, normCdf: normCdf, sampleSize: sampleSize, achievedPower: achievedPower,
+    designTest: designTest, selfChecks: selfChecks
+  };
+  if (typeof module !== 'undefined' && module.exports) module.exports = Model; else root.Model = Model;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+<script>
+/* LiveOps event spec generator: one structured object -> HTML preview and Markdown export. */
+(function (root) {
+  'use strict';
+
+  function esc(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+  function inline(s) {
+    return esc(s).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/`(.+?)`/g, '<code>$1</code>');
+  }
+  function mdCell(s) { return String(s).replace(/\|/g, '\\|').replace(/\s*\n\s*/g, ' '); }
+
+  function int(n) { return Math.round(n).toLocaleString('en-US'); }
+  function usd(n, d) { return '$' + n.toLocaleString('en-US', { minimumFractionDigits: d || 0, maximumFractionDigits: d || 0 }); }
+  function usdCompact(n) {
+    var a = Math.abs(n), s = n < 0 ? '-' : '';
+    if (a >= 1e6) return s + '$' + (a / 1e6).toFixed(2) + 'M';
+    if (a >= 1e4) return s + '$' + (a / 1e3).toFixed(1) + 'K';
+    return s + '$' + Math.round(a).toLocaleString('en-US');
+  }
+  function pct(n, d) { return n.toFixed(d == null ? 1 : d) + '%'; }
+  function signedPct(n, d) { return (n >= 0 ? '+' : '-') + Math.abs(n).toFixed(d == null ? 1 : d) + '%'; }
+  function cleanName(n) {
+    n = String(n == null ? '' : n).replace(/[\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
+    return n || 'Territory War';
+  }
+
+  var p = function (x) { return { t: 'p', x: x }; };
+  var ul = function (items) { return { t: 'ul', items: items }; };
+  var table = function (head, rows) { return { t: 'table', head: head, rows: rows }; };
+  var note = function (x) { return { t: 'note', x: x }; };
+
+  /* params: { sim (Model.compute result), name, tolPp, ab: {cohort, allocation (0..1), confidence, power} } */
+  function build(params) {
+    var sim = params.sim, s = sim.s, name = cleanName(params.name);
+    var tol = params.tolPp == null ? 0.5 : params.tolPp;
+    var ab = params.ab || { cohort: 20000, allocation: 1, confidence: 0.95, power: 0.8 };
+    var abs = s.liftMode === 'abs';
+
+    var d7Base = s.d7, d7Eff = sim.d7Eff;
+    var c0 = s.iapConv / 100;
+    var dB = s.B_on ? Model_convDelta(s, s.B_convLift) : 0;
+    var dC = s.C_on ? Model_convDelta(s, s.C_convLift) : 0;
+    var cNow = (c0 + dB + dC) * 100;
+    var matchesTarget = s.A_matchesLift;   /* the hypothesis under test, whether or not Toggle A is in the revenue projection */
+    var anyOn = s.A_on || s.B_on || s.C_on;
+    var live = sim.live.tot, base = sim.base.tot;
+    var cLoss = sim.alone.C.tot.loss, cIap = sim.alone.C.tot.iap - sim.base.tot.iap;
+    var cNet = sim.deltaAlone.C.net;
+    var abOut = root.Model.designTest({
+      baseline: d7Base / 100, mde: abs ? (d7Eff - d7Base) / 100 : (d7Eff / d7Base - 1), mode: abs ? 'abs' : 'rel',
+      confidence: ab.confidence, power: ab.power, variants: 2, cohort: ab.cohort, allocation: ab.allocation, maturation: 7
+    });
+    var dec = abs ? 1 : 2;
+    var d7Lift = abs ? '+' + (d7Eff - d7Base).toFixed(1) + ' pp' : '+' + s.A_d7Lift.toFixed(1) + '% relative';
+    var lossPct = base.iaa > 0 ? sim.alone.C.tot.loss / base.iaa * 100 : 0;
+    var day3Floor = Math.max(1, Math.round(matchesTarget / 3));
+    var alloc = Math.round(ab.allocation * 100);
+
+    var doc = { title: name + ' — 7-day LiveOps event (Paper.io 2)', name: name, meta: [], sections: [] };
+    doc.meta = [
+      ['Status', 'Draft v0.1, illustrative PM case study'],
+      ['Author', 'Tomo Mandić'],
+      ['Event window', '7 days, from Monday 00:00 to Sunday 23:59 UTC'],
+      ['Eligible players', 'Everyone with at least 3 completed matches'],
+      ['Baseline assumptions', 'DAU ' + int(s.dau) + '; D1 ' + pct(s.d1) + ', D7 ' + pct(s.d7) + ', D30 ' + pct(s.d30) + '; blended eCPM ' + usd(s.ecpm, 2) + ' (from the Simulator)']
+    ];
+
+    doc.sections.push({ id: 'summary', title: 'Summary and hypothesis', blocks: [
+      p('**Problem (assumed for this case study).** After the first sessions the core loop (draw a trail, close the loop, claim territory) has no goal bigger than a single match. In the baseline assumed here, D7 retention is ' + pct(d7Base) + ' against ' + pct(s.d1) + ' at D1.'),
+      p('**What ships.** ' + name + ' is the first release of the LiveOps package modelled in the Simulator: weekly asynchronous leagues as the progression ladder, a Conquer Pass and a No-Ads + Starter Skin Bundle as the monetization layer.'),
+      p('**Hypothesis.** If we run ' + name + ' on top of the league ladder, then D7 retention of exposed players rises from ' + pct(d7Base) + ' to ' + pct(d7Eff, dec) + ' (' + d7Lift + ') and matches per session rise by ' + matchesTarget + '%, because players get a daily reason to return and a goal that spans many matches.'),
+      ul([
+        '**Primary metric:** D7 retention, event cell vs control.',
+        '**Secondary metrics:** matches per session, sessions per DAU, event participation, IAP conversion, ARPDAU.',
+        anyOn
+          ? '**Modelled impact over 30 days:** ' + (sim.delta.net >= 0 ? '+' : '-') + usdCompact(Math.abs(sim.delta.net)) + ' revenue (' + signedPct(sim.revUplift * 100) + '), ARPDAU ' + usd(base.arpdau, 4) + ' to ' + usd(live.arpdau, 4) + ', LTV30 per install ' + signedPct(sim.ltvUplift * 100) + '.'
+          : '**Modelled impact over 30 days:** none. No toggle is on in the Simulator, so the projection equals the baseline.'
+      ])
+    ].concat(s.A_on ? [] : [p('**Simulator state.** Weekly Leagues (Toggle A) is switched off in the Simulator. The retention and matches-per-session lifts above are still the hypothesis under test, but they are not included in the modelled revenue.')]) });
+
+    doc.sections.push({ id: 'core-loop', title: 'Core loop hook', blocks: [
+      p('The match itself does not change. The event adds a layer on top of it.'),
+      ul([
+        '**Factions.** Each player is assigned to one of two factions for the 7 days, balanced by recent activity. No switching mid-event.',
+        '**Territory Points (TP).** Every match turns captured area and eliminations into TP, capped per match to stop farming. TP fill the reward track and push the faction front line.',
+        '**Front line.** A shared map with 7 regions. One region opens per day, and the faction with more TP in a region holds it at daily reset. Every day has a fresh, winnable target.',
+        '**Daily Surge.** The first 3 matches each day earn 2× TP. This is the return hook and the main lever for matches per session.',
+        '**League link.** TP also score in the player’s weekly league, so the event feeds the ladder modelled as Toggle A.',
+        '**Comeback nudge.** One opt-in push per day to lapsed players from D3 on: “Your faction is losing region 4”.'
+      ])
+    ]});
+
+    doc.sections.push({ id: 'reward-track', title: 'Reward track', blocks: [
+      p('Eight tiers unlocked by cumulative TP. A casual player (3 matches a day, all in Daily Surge) earns about 240 TP a day and reaches tier 6 on day 6. A heavy player (10 matches a day) finishes the track on day 5.'),
+      table(['Tier', 'Cumulative TP', 'Free track', 'Conquer Pass track'], [
+        ['1', '100', '150 coins', 'Pass trail effect'],
+        ['2', '250', 'Booster: Double TP (1 match)', '300 coins'],
+        ['3', '450', 'Common skin', 'Pass skin'],
+        ['4', '700', '200 coins', 'Booster pack (3)'],
+        ['5', '1,000', 'Booster: Double TP (1 match)', 'Pass name tag'],
+        ['6', '1,400', 'Rare skin fragment', 'Pass trail effect (alt colour)'],
+        ['7', '1,900', '300 coins', '3 skin fragments'],
+        ['8', '2,500', 'Event skin', 'Event skin, gold variant']
+      ]),
+      p('Design rule: the free track must feel complete. The Conquer Pass adds cosmetics and speed, never an advantage in capturing territory.')
+    ]});
+
+    doc.sections.push({ id: 'monetization', title: 'Monetization sinks', blocks: [
+      table(['Sink', 'Price', 'Trigger', 'Modelled effect'], [
+        ['Conquer Pass (Toggle B)', usd(s.B_price, 2), 'Event-start banner; reminder after tier 2', s.B_on ? '+' + s.B_convLift.toFixed(1) + (abs ? ' pp' : '%') + ' IAP conversion, +' + usd(s.B_arppuLift, 2) + ' ARPPU' : 'Off in the Simulator'],
+        ['No-Ads + Starter Skin Bundle (Toggle C)', usd(s.C_price, 2), 'First promotion to Silver League (needs weekly leagues)', s.C_on ? '+' + s.C_convLift.toFixed(1) + (abs ? ' pp' : '%') + ' IAP conversion, -' + s.C_adCut + '% interstitial revenue on the converted cohort' : 'Off in the Simulator'],
+        ['Booster: Double TP', '300 coins', 'Offered when a player is one match from the next tier', 'Coin sink; raises matches per session'],
+        ['Rewarded video', 'Free', '“Double tier reward” and “Free booster” placements', 'Rewarded views per DAU ' + s.rewarded.toFixed(1) + (s.A_on ? ' to ' + (s.rewarded * (1 + s.A_matchesLift / 100)).toFixed(1) : '')]
+      ]),
+      p('**Net-effect check on the bundle.** ' + (s.C_on ? 'Over 30 days it adds ' : 'The bundle is switched off in the Simulator. If it were on, over 30 days it would add ') + usdCompact(cIap) + ' in purchases and ' + (s.C_on ? 'loses ' : 'lose ') + usdCompact(cLoss) + ' in interstitial revenue, so it ' + (s.C_on ? 'is' : 'would be') + ' net ' + (cNet >= 0 ? 'positive' : 'negative') + ' (' + (cNet >= 0 ? '+' : '-') + usdCompact(Math.abs(cNet)) + ').'),
+      p('Principle: everything sold is cosmetic or speeds up progress. Nothing changes how territory is captured, and matchmaking ignores purchases.')
+    ]});
+
+    doc.sections.push({ id: 'success', title: 'Success metrics and targets', blocks: [
+      table(['Metric', 'Baseline', 'Target', 'Source'], [
+        ['D7 retention (primary)', pct(d7Base), pct(d7Eff, dec), 'Toggle A inputs (' + d7Lift + ')' + (s.A_on ? '' : '; not in the revenue projection')],
+        ['Matches per session', 'index 100', 'index ' + (100 + matchesTarget), 'Toggle A inputs' + (s.A_on ? '' : '; not in the revenue projection')],
+        ['IAP conversion (30-day payer share of DAU)', pct(c0 * 100, 2), pct(cNow, 2), 'Toggles B and C as selected'],
+        ['ARPDAU', usd(base.arpdau, 4), usd(live.arpdau, 4), 'Simulator, 30-day projection'],
+        ['LTV30 per install', usd(base.ltv30, 3), usd(live.ltv30, 3) + ' (' + signedPct(sim.ltvUplift * 100) + ')', 'Simulator'],
+        ['Event participation', 'n/a', 'at least 35% of exposed DAU', 'Assumption; the lift cannot show up below this']
+      ])
+    ]});
+
+    doc.sections.push({ id: 'guardrails', title: 'Guardrail metrics', blocks: [
+      p('Thresholds are measured against the control cell and derived from the Simulator inputs.'),
+      table(['Guardrail', 'Threshold', 'Check'], [
+        ['D1 retention', 'No worse than -' + tol.toFixed(1) + ' pp (stay at or above ' + pct(s.d1 - tol) + ')', 'Daily'],
+        ['Sessions per DAU', 'No worse than -3%', 'Daily'],
+        ['Ad revenue per DAU', 'No worse than -5% (expected dilution from the bundle: -' + lossPct.toFixed(1) + '%)', 'Daily'],
+        ['Rewarded video opt-in rate', 'No worse than -10% relative', 'Daily'],
+        ['Crash-free sessions', 'At least 99.5%', 'Hourly'],
+        ['New store reviews', 'Average rating drop no larger than 0.1', 'Daily'],
+        ['Push opt-out rate', 'No more than +0.5 pp', 'Daily'],
+        ['Refund rate on event purchases', 'At most 2%', 'Daily']
+      ])
+    ]});
+
+    var expBlocks = [];
+    if (abOut.valid) {
+      expBlocks = [ul([
+        '**Design.** Randomised A/B test: control (no event) vs event cell. New installs are randomised at install, existing players at event start. ' + alloc + '% of eligible traffic is in the test, split evenly.',
+        '**Primary metric.** D7 retention. Baseline ' + pct(d7Base) + ', minimum detectable effect ' + d7Lift + ' (' + pct(abOut.p1 * 100) + ' to ' + pct(abOut.p2 * 100, dec) + ').',
+        '**Sample size.** ' + int(abOut.nPer) + ' players per variant (' + int(abOut.nTotal) + ' in total) at ' + Math.round(ab.confidence * 100) + '% confidence and ' + Math.round(ab.power * 100) + '% power.',
+        '**Runtime.** At ' + int(ab.cohort) + ' eligible new players a day: ' + abOut.enrollDays + ' day' + (abOut.enrollDays === 1 ? '' : 's') + ' to enrol plus 7 days for D7 to mature, ' + abOut.totalDays + ' days in total. Plan ' + abOut.weeks + ' full week' + (abOut.weeks === 1 ? '' : 's') + ' so weekday effects cancel out.',
+        '**Analysis.** Two-proportion z-test, defined before launch. Guardrails are watched daily; the primary metric is read once, at the end. Novelty check: compare days 1–2 with days 6–7. Segment by platform and country tier.',
+        '**Holdout.** Keep a 5% holdout for 14 days after the event to measure lasting retention.'
+      ])];
+    } else {
+      expBlocks = [p('The experiment plan needs a valid test design: ' + abOut.error)];
+    }
+    doc.sections.push({ id: 'experiment', title: 'Experiment plan', blocks: expBlocks });
+
+    doc.sections.push({ id: 'rollout', title: 'Rollout plan', blocks: [
+      table(['Phase', 'Audience', 'Timing', 'Exit criteria'], [
+        ['Internal playtest', 'Studio staff', 'Week -2', 'No P0 or P1 bugs; TP economy matches the model'],
+        ['Soft launch', '5% of players in two small markets', 'Week -1, 3 days', 'Guardrails green; participation at least 25% of exposed DAU'],
+        ['A/B test', alloc + '% of eligible traffic', 'Event week plus 7 days of maturation', 'Read out against the plan above'],
+        ['Full rollout', '100% of players', 'Week +2', 'Primary metric at or above target and guardrails green; learnings feed the next event']
+      ])
+    ]});
+
+    doc.sections.push({ id: 'kill', title: 'Kill criteria', blocks: [
+      p('Stop rules are set before launch. Anyone on the event team can pause; the PM and the studio head decide whether to end the event.'),
+      table(['Trigger', 'Action'], [
+        ['Crash-free sessions below 99%, or any TP duplication exploit', 'Stop the event immediately; hotfix before any relaunch'],
+        ['Purchase errors above 1% on event offers', 'Pause the offers; keep the event running'],
+        ['D1 retention in the event cell more than ' + tol.toFixed(1) + ' pp below control two days in a row', 'Pause exposure of new players; investigate'],
+        ['Ad revenue per DAU more than 10% below control with no purchase revenue offsetting it', 'Pause; revisit the bundle trigger and ad frequency'],
+        ['Average store rating drops by more than 0.2 during the event week', 'Pause exposure of new players; triage reviews'],
+        ['Day-3 checkpoint: participation below 20% of exposed DAU, or matches per session up less than ' + day3Floor + '%', 'Iterate once (TP rates, Daily Surge); end early if still below at day 5']
+      ]),
+      p('Day-7 decision: **ship** if the primary metric reaches target and guardrails are green, **iterate** if the effect is positive but below target, **kill** if it is flat or negative.')
+    ]});
+
+    doc.sections.push({ id: 'risks', title: 'Risks, dependencies and open questions', blocks: [
+      ul([
+        '**Faction imbalance.** One faction snowballs and the other disengages. Mitigation: balance by activity at assignment; catch-up multiplier for the trailing faction.',
+        '**Novelty effect.** The day-1 spike fades. Mitigation: judge days 6–7 and the post-event holdout, not the first days.',
+        '**Ad cannibalisation.** The bundle and boosters can reduce ad views. Mitigation: guardrail on ad revenue per DAU; one bundle offer per player.',
+        '**Exploits.** TP farming with bots or alternate accounts. Mitigation: per-match cap, server-side validation, anomaly alerts.',
+        '**Content cadence.** A monthly event needs art and live-ops capacity. Dependencies: art for the front-line map and skins, a backend faction service, QA, analytics events.',
+        '**Open questions.** Are factions regional or random? Does the Pass carry over between events? Which two markets get the soft launch?'
+      ]),
+      p('**Events to instrument:** `event_join`, `tp_earned`, `tier_claimed`, `pass_view`, `pass_purchase`, `bundle_view`, `bundle_purchase`, `rewarded_offer_view`, `rewarded_complete`, `front_line_view`.'),
+      note('This spec is a fictional case study by an independent author. It does not describe real Paper.io 2 features, plans or data, and it is not affiliated with or endorsed by Voodoo. All numbers come from the Simulator’s illustrative assumptions.')
+    ]});
+
+    return doc;
+  }
+
+  function Model_convDelta(s, lift) { return root.Model.convDelta(s, lift); }
+
+  function toMarkdown(doc) {
+    var out = ['# ' + doc.title, ''];
+    doc.meta.forEach(function (m) { out.push('- **' + m[0] + ':** ' + m[1]); });
+    out.push('');
+    doc.sections.forEach(function (sec, i) {
+      out.push('## ' + (i + 1) + '. ' + sec.title, '');
+      sec.blocks.forEach(function (b) {
+        if (b.t === 'p') out.push(b.x, '');
+        else if (b.t === 'ul') { b.items.forEach(function (it) { out.push('- ' + it); }); out.push(''); }
+        else if (b.t === 'note') out.push('> ' + b.x, '');
+        else if (b.t === 'table') {
+          out.push('| ' + b.head.map(mdCell).join(' | ') + ' |');
+          out.push('| ' + b.head.map(function () { return '---'; }).join(' | ') + ' |');
+          b.rows.forEach(function (r) { out.push('| ' + r.map(mdCell).join(' | ') + ' |'); });
+          out.push('');
+        }
+      });
+    });
+    return out.join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n';
+  }
+
+  function toHtml(doc) {
+    var h = ['<header class="spec-head"><h2 class="spec-title">' + esc(doc.title) + '</h2><dl class="spec-meta">'];
+    doc.meta.forEach(function (m) { h.push('<div><dt>' + esc(m[0]) + '</dt><dd>' + inline(m[1]) + '</dd></div>'); });
+    h.push('</dl></header>');
+    doc.sections.forEach(function (sec, i) {
+      h.push('<section class="spec-sec" id="spec-' + sec.id + '"><h3><span class="spec-num">' + (i + 1) + '</span>' + esc(sec.title) + '</h3>');
+      sec.blocks.forEach(function (b) {
+        if (b.t === 'p') h.push('<p>' + inline(b.x) + '</p>');
+        else if (b.t === 'note') h.push('<p class="spec-note">' + inline(b.x) + '</p>');
+        else if (b.t === 'ul') h.push('<ul>' + b.items.map(function (it) { return '<li>' + inline(it) + '</li>'; }).join('') + '</ul>');
+        else if (b.t === 'table') {
+          h.push('<div class="table-wrap"><table><thead><tr>' + b.head.map(function (c) { return '<th scope="col">' + esc(c) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+            b.rows.map(function (r) { return '<tr>' + r.map(function (c, ci) { return ci === 0 ? '<th scope="row">' + inline(c) + '</th>' : '<td>' + inline(c) + '</td>'; }).join('') + '</tr>'; }).join('') +
+            '</tbody></table></div>');
+        }
+      });
+      h.push('</section>');
+    });
+    return h.join('');
+  }
+
+  var Spec = { build: build, toMarkdown: toMarkdown, toHtml: toHtml, cleanName: cleanName };
+  if (typeof module !== 'undefined' && module.exports) { module.exports = Spec; } else { root.Spec = Spec; }
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+<script>
+/* Tiny dependency-free SVG chart kit: line charts and horizontal stacked bars.
+ * Follows the data-viz spec used for this page: thin marks, 2px surface gaps, hairline recessive grid,
+ * legend for 2+ series, selective direct labels, hover + keyboard tooltips, table-view twin. */
+(function (root) {
+  'use strict';
+
+  /* ---------- number formatting ---------- */
+  function trim(x, d) { return String(Number(x.toFixed(d == null ? 2 : d))); }
+  var fmt = {
+    int: function (v) { return Math.round(v).toLocaleString('en-US'); },
+    money: function (v, d) {
+      d = d || 0; var neg = v < 0 && Math.abs(v) >= Math.pow(10, -d) / 2;
+      return (neg ? '-' : '') + '$' + Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+    },
+    /* clean axis ticks: $0, $200K, $1.2M */
+    moneyAxis: function (v) {
+      var a = Math.abs(v), s = v < 0 ? '-' : '';
+      if (a >= 1e6) return s + '$' + trim(a / 1e6, 2) + 'M';
+      if (a >= 1e3) return s + '$' + trim(a / 1e3, 1) + 'K';
+      return s + '$' + trim(a, 2);
+    },
+    /* headline figures: $1.23M, $167.3K, $9,850 */
+    moneyShort: function (v) {
+      var a = Math.abs(v), s = v < 0 ? '-' : '';
+      if (a >= 1e6) return s + '$' + (a / 1e6).toFixed(2) + 'M';
+      if (a >= 1e4) return s + '$' + (a / 1e3).toFixed(1) + 'K';
+      return s + '$' + Math.round(a).toLocaleString('en-US');
+    },
+    signedMoneyShort: function (v) { return (v >= 0 ? '+' : '') + fmt.moneyShort(v); },
+    pct: function (v, d) { return v.toFixed(d == null ? 1 : d) + '%'; },
+    signedPct: function (v, d) { return (v >= 0 ? '+' : '-') + Math.abs(v).toFixed(d == null ? 1 : d) + '%'; },
+    countShort: function (v) {
+      var a = Math.abs(v);
+      if (a >= 1e6) return trim(a / 1e6, 2) + 'M';
+      if (a >= 1e4) return trim(a / 1e3, 1) + 'K';
+      return Math.round(a).toLocaleString('en-US');
+    }
+  };
+
+  /* ---------- scales ---------- */
+  function niceTicks(min, max, count) {
+    if (!(max > min)) max = min + 1;
+    var step0 = (max - min) / Math.max(1, count);
+    var mag = Math.pow(10, Math.floor(Math.log10(step0)));
+    var norm = step0 / mag;
+    var step = (norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 5 ? 5 : 10) * mag;
+    var lo = Math.floor(min / step + 1e-9) * step, hi = Math.ceil(max / step - 1e-9) * step;
+    var ticks = [];
+    for (var v = lo; v <= hi + step * 1e-6; v += step) ticks.push(Number(v.toFixed(12)));
+    return { lo: lo, hi: hi, step: step, ticks: ticks };
+  }
+  function logTicks(min, max) {
+    var lo = Math.pow(10, Math.floor(Math.log10(min))), hi = Math.pow(10, Math.ceil(Math.log10(max)));
+    var ticks = [];
+    for (var e = Math.log10(lo); e <= Math.log10(hi) + 1e-9; e++) {
+      [1, 3].forEach(function (m) {
+        var v = m * Math.pow(10, e);
+        if (v >= lo * 0.999 && v <= hi * 1.001) ticks.push(v);
+      });
+    }
+    return { lo: lo, hi: hi, ticks: ticks };
+  }
+
+  /* ---------- DOM helpers ---------- */
+  function h(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+  var measureCtx = null, bodyFont = null;
+  function textWidth(str, weight, size) {
+    if (!measureCtx) { var c = document.createElement('canvas'); measureCtx = c.getContext ? c.getContext('2d') : null; }
+    if (!bodyFont) bodyFont = getComputedStyle(document.body).fontFamily || 'system-ui, sans-serif';
+    if (measureCtx) { measureCtx.font = (weight || 500) + ' ' + (size || 11.5) + 'px ' + bodyFont; return measureCtx.measureText(str).width; }
+    return String(str).length * 6.4;
+  }
+  function crisp(v) { return Math.round(v) + 0.5; }
+
+  /* ---------- tooltip (one shared element, built with textContent) ---------- */
+  var tipEl = null;
+  function tip() {
+    if (!tipEl) {
+      tipEl = h('div', 'viz-tip'); tipEl.setAttribute('role', 'tooltip'); tipEl.hidden = true;
+      document.body.appendChild(tipEl);
+      window.addEventListener('scroll', hideTip, { passive: true });
+    }
+    return tipEl;
+  }
+  function hideTip() { if (tipEl) tipEl.hidden = true; }
+  /* content: { title, rows: [{ name, value, color, kind: 'line'|'box'|'dot'|'none', strong }] } */
+  function showTip(content, x, y) {
+    var el = tip();
+    el.textContent = '';
+    el.appendChild(h('div', 'tip-t', content.title));
+    content.rows.forEach(function (r) {
+      var row = h('div', 'tip-r' + (r.strong ? ' tip-strong' : ''));
+      var left = h('span', 'tip-l');
+      if (r.kind !== 'none') {
+        var k = h('span', 'tip-key ' + (r.kind || 'line'));
+        if (r.color) k.style.background = r.color;
+        left.appendChild(k);
+      }
+      left.appendChild(h('span', 'tip-n', r.name));
+      row.appendChild(left);
+      row.appendChild(h('span', 'tip-v', r.value));
+      el.appendChild(row);
+    });
+    if (content.foot) el.appendChild(h('div', 'tip-f', content.foot));
+    el.hidden = false;
+    var pad = 10, vw = document.documentElement.clientWidth, vh = window.innerHeight;
+    var r = el.getBoundingClientRect();
+    var left = x + 16, top = y - r.height - 14;
+    if (left + r.width + pad > vw) left = x - r.width - 16;
+    if (left < pad) left = pad;
+    if (top < pad) top = y + 20;
+    if (top + r.height + pad > vh) top = Math.max(pad, vh - r.height - pad);
+    el.style.left = Math.round(left) + 'px';
+    el.style.top = Math.round(top) + 'px';
+  }
+
+  /* ---------- legend ---------- */
+  function buildLegend(el, items) {
+    el.textContent = '';
+    el.hidden = !items || items.length < 2 && !(items && items[0] && items[0].force);
+    if (el.hidden) return;
+    items.forEach(function (it) {
+      var li = h('li', 'lg');
+      var k = h('span', 'lg-key ' + (it.kind || 'box')); if (it.color) k.style.background = it.color;
+      li.appendChild(k); li.appendChild(h('span', 'lg-name', it.name));
+      el.appendChild(li);
+    });
+  }
+
+  /* ---------- table twin ---------- */
+  function buildTable(el, t) {
+    el.textContent = '';
+    if (!t) return;
+    var wrap = h('div', 'table-wrap'), tb = h('table');
+    if (t.caption) tb.appendChild(h('caption', null, t.caption));
+    var thead = h('thead'), trh = h('tr');
+    t.head.forEach(function (c) { var th = h('th', null, c); th.scope = 'col'; trh.appendChild(th); });
+    thead.appendChild(trh); tb.appendChild(thead);
+    var tbody = h('tbody');
+    t.rows.forEach(function (r, ri) {
+      var tr = h('tr');
+      if (t.highlight === ri) tr.className = 'cur';
+      r.forEach(function (c, i) {
+        var cell = h(i === 0 ? 'th' : 'td', null, c);
+        if (i === 0) cell.scope = 'row';
+        tr.appendChild(cell);
+      });
+      tbody.appendChild(tr);
+    });
+    tb.appendChild(tbody); wrap.appendChild(tb); el.appendChild(wrap);
+  }
+
+  /* ---------- resize plumbing ---------- */
+  var charts = [];
+  var ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(function (entries) {
+    entries.forEach(function (en) {
+      var c = en.target.__chart;
+      if (c && Math.abs(c._w - en.contentRect.width) >= 1) c.render();
+    });
+  }) : null;
+  if (!ro) window.addEventListener('resize', function () { charts.forEach(function (c) { c.render(); }); });
+
+  /* =====================================================================
+     Line chart
+     spec: { ariaLabel, x[], xTicks[], xTickFmt, series:[{id,name,color,values[],end}],
+             yScale:'linear'|'log', yMin, yTickFmt, tipFmt, tipTitle(i), height,
+             endFmt(v), markers:[{x, series, label, side}], legend:true|false, table }
+     ===================================================================== */
+  function LineChart(host) {
+    this.host = host; this.spec = null; this._w = 0; this.active = -1; this.hover = -1;
+    host.classList.add('viz', 'viz-line');
+    this.legendEl = h('ul', 'legend'); this.legendEl.setAttribute('aria-hidden', 'true');
+    this.plotEl = h('div', 'plot'); this.plotEl.tabIndex = 0; this.plotEl.setAttribute('role', 'group');
+    host.appendChild(this.legendEl); host.appendChild(this.plotEl);
+    host.__chart = this; charts.push(this);
+    var self = this;
+    this.plotEl.addEventListener('pointermove', function (e) { self.onPointer(e); });
+    this.plotEl.addEventListener('pointerdown', function (e) { self.onPointer(e); });
+    this.plotEl.addEventListener('pointerleave', function () { self.hover = -1; self.clearCross(); hideTip(); });
+    this.plotEl.addEventListener('keydown', function (e) { self.onKey(e); });
+    this.plotEl.addEventListener('focus', function () { if (self.active < 0) self.active = self.spec ? self.spec.x.length - 1 : 0; self.showIndex(self.active, true); });
+    this.plotEl.addEventListener('blur', function () { self.clearCross(); hideTip(); });
+    if (ro) ro.observe(host);
+  }
+  LineChart.prototype.set = function (spec) { this.spec = spec; this.render(); };
+  LineChart.prototype.render = function () {
+    var sp = this.spec; if (!sp) return;
+    var W = Math.floor(this.plotEl.clientWidth || this.host.clientWidth);
+    if (W < 140) return;
+    this._w = this.host.clientWidth;
+    var H = sp.height || 260, mt = 14, mb = 28;
+    var ph = H - mt - mb;
+    buildLegend(this.legendEl, sp.legend === false ? [] : sp.series.map(function (s) { return { name: s.name, color: s.color, kind: 'line' }; }));
+    this.plotEl.setAttribute('aria-label', (sp.ariaLabel || 'Line chart') + '. Use the left and right arrow keys to read values, or open the table view.');
+
+    var xs = sp.x, n = xs.length, xmin = xs[0], xmax = xs[n - 1];
+    var vals = []; sp.series.forEach(function (s) { s.values.forEach(function (v) { if (isFinite(v)) vals.push(v); }); });
+    var log = sp.yScale === 'log', yTicks, ylo, yhi, yPos;
+    if (log) {
+      var lt = logTicks(Math.min.apply(null, vals), Math.max.apply(null, vals));
+      yTicks = lt.ticks; ylo = lt.lo; yhi = lt.hi;
+      yPos = function (v) { return mt + ph - (Math.log10(v) - Math.log10(ylo)) / (Math.log10(yhi) - Math.log10(ylo)) * ph; };
+    } else {
+      var dmin = sp.yMin != null ? sp.yMin : Math.min(0, Math.min.apply(null, vals));
+      var dmax = Math.max.apply(null, vals); if (sp.yMax != null) dmax = sp.yMax; else dmax = dmax * 1.04;
+      var nt = niceTicks(dmin, dmax, 5);
+      yTicks = nt.ticks; ylo = nt.lo; yhi = nt.hi;
+      yPos = function (v) { return mt + ph - (v - ylo) / (yhi - ylo) * ph; };
+    }
+    var yFmt = sp.yTickFmt || fmt.int;
+    var maxTick = 0; yTicks.forEach(function (t) { maxTick = Math.max(maxTick, textWidth(yFmt(t))); });
+    var ml = Math.ceil(maxTick) + 14;
+
+    /* direct labels at line ends: only when they fit and do not collide */
+    var showEnd = sp.endLabels !== false && W >= 440 && sp.series.length > 1;
+    var endTexts = [];
+    if (showEnd) {
+      var ys = [];
+      sp.series.forEach(function (s) {
+        var last = s.values[n - 1];
+        var t = (W >= 540 ? s.name + '  ' : '') + (sp.endFmt || sp.tipFmt || fmt.int)(last);
+        endTexts.push(t); ys.push(yPos(last));
+      });
+      ys.sort(function (a, b) { return a - b; });
+      for (var q = 1; q < ys.length; q++) if (ys[q] - ys[q - 1] < 15) showEnd = false;
+    }
+    var endW = 0;
+    if (showEnd) endTexts.forEach(function (t) { endW = Math.max(endW, textWidth(t, 600)); });
+    var mr = showEnd ? Math.ceil(endW) + 20 : 14;
+    var pw = W - ml - mr;
+    var xlog = sp.xScale === 'log';
+    var xPos = xlog
+      ? function (v) { return ml + (Math.log(v) - Math.log(xmin)) / ((Math.log(xmax) - Math.log(xmin)) || 1) * pw; }
+      : function (v) { return ml + (v - xmin) / (xmax - xmin || 1) * pw; };
+    var g = { ml: ml, mt: mt, pw: pw, ph: ph, W: W, H: H, xPos: xPos, yPos: yPos };
+    this.g = g;
+
+    var out = ['<svg width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" aria-hidden="true" focusable="false">'];
+    yTicks.forEach(function (t, i) {
+      var y = crisp(yPos(t)), base = (i === 0);
+      out.push('<line class="' + (base ? 'axis' : 'grid') + '" x1="' + ml + '" x2="' + (ml + pw) + '" y1="' + y + '" y2="' + y + '"/>');
+      out.push('<text class="tick" x="' + (ml - 8) + '" y="' + (y + 4) + '" text-anchor="end">' + esc(yFmt(t)) + '</text>');
+    });
+    var xt = sp.xTicks || niceTicks(xmin, xmax, 6).ticks.filter(function (v) { return v >= xmin && v <= xmax; });
+    if (xlog) xt = xt.filter(function (v) { return v >= xmin && v <= xmax; });
+    var xFmt = sp.xTickFmt || String;
+    xt.forEach(function (t) {
+      out.push('<text class="tick" x="' + xPos(t).toFixed(1) + '" y="' + (H - 8) + '" text-anchor="middle">' + esc(xFmt(t)) + '</text>');
+    });
+    sp.series.forEach(function (s) {
+      var d = '', pen = false;
+      for (var i = 0; i < n; i++) {
+        if (!isFinite(s.values[i])) { pen = false; continue; }
+        d += (pen ? 'L' : 'M') + xPos(xs[i]).toFixed(1) + ' ' + yPos(s.values[i]).toFixed(1); pen = true;
+      }
+      out.push('<path class="ln" d="' + d + '" style="stroke:' + s.color + '"/>');
+    });
+    (sp.markers || []).forEach(function (m) {
+      var s = sp.series.filter(function (z) { return z.id === m.series; })[0]; if (!s) return;
+      var i = xs.indexOf(m.x); if (i < 0) return;
+      var cx = xPos(m.x), cy = yPos(s.values[i]);
+      out.push('<circle class="dot" cx="' + cx.toFixed(1) + '" cy="' + cy.toFixed(1) + '" r="4.5" style="fill:' + s.color + '"/>');
+      if (m.label) {
+        var up = m.side !== 'below';
+        out.push('<text class="lbl" x="' + cx.toFixed(1) + '" y="' + (cy + (up ? -11 : 19)).toFixed(1) + '" text-anchor="middle">' + esc(m.label) + '</text>');
+      }
+    });
+    sp.series.forEach(function (s, si) {
+      if (s.end === false) return;
+      var last = s.values[n - 1]; if (!isFinite(last)) return;
+      var cx = xPos(xs[n - 1]), cy = yPos(last);
+      out.push('<circle class="dot" cx="' + cx.toFixed(1) + '" cy="' + cy.toFixed(1) + '" r="4.5" style="fill:' + s.color + '"/>');
+      if (showEnd) out.push('<text class="lbl end" x="' + (cx + 11).toFixed(1) + '" y="' + (cy + 4).toFixed(1) + '">' + esc(endTexts[si]) + '</text>');
+    });
+    out.push('<g class="cross" style="display:none"><line class="xh" y1="' + mt + '" y2="' + (mt + ph) + '"/>');
+    sp.series.forEach(function (s) { out.push('<circle class="dot" r="4.5" style="fill:' + s.color + '"/>'); });
+    out.push('</g>');
+    out.push('<rect class="hit" x="' + ml + '" y="' + mt + '" width="' + pw + '" height="' + ph + '" fill="transparent"/>');
+    out.push('</svg>');
+    this.plotEl.innerHTML = out.join('');
+    this.svg = this.plotEl.firstChild;
+    this.cross = this.svg.querySelector('.cross');
+    if (this.hover < 0 && document.activeElement === this.plotEl && this.active >= 0) this.showIndex(this.active, true);
+  };
+  LineChart.prototype.nearest = function (px) {
+    var xs = this.spec.x, g = this.g, best = 0, bd = Infinity;
+    for (var i = 0; i < xs.length; i++) { var d = Math.abs(g.xPos(xs[i]) - px); if (d < bd) { bd = d; best = i; } }
+    return best;
+  };
+  LineChart.prototype.onPointer = function (e) {
+    if (!this.spec || !this.g) return;
+    var r = this.svg.getBoundingClientRect();
+    var px = e.clientX - r.left, py = e.clientY - r.top;
+    if (px < this.g.ml - 4 || px > this.g.ml + this.g.pw + 4 || py < 0 || py > this.g.H) return;
+    var i = this.nearest(px);
+    this.hover = i; this.active = i;
+    this.showIndex(i, false, e.clientX, e.clientY);
+  };
+  LineChart.prototype.showIndex = function (i, fromKey, cx, cy) {
+    var sp = this.spec, g = this.g; if (!sp || !g || !this.cross) return;
+    var x = g.xPos(sp.x[i]);
+    var line = this.cross.querySelector('.xh');
+    line.setAttribute('x1', x.toFixed(1)); line.setAttribute('x2', x.toFixed(1));
+    var dots = this.cross.querySelectorAll('.dot');
+    sp.series.forEach(function (s, k) {
+      dots[k].setAttribute('cx', x.toFixed(1)); dots[k].setAttribute('cy', g.yPos(s.values[i]).toFixed(1));
+    });
+    this.cross.style.display = '';
+    var rows = sp.series.map(function (s) { return { name: s.name, value: (sp.tipFmt || fmt.int)(s.values[i]), color: s.color, kind: 'line' }; });
+    if (sp.tipExtra) { var ex = sp.tipExtra(i); if (ex) ex.forEach(function (r) { rows.push(r); }); }
+    var content = { title: sp.tipTitle ? sp.tipTitle(i) : String(sp.x[i]), rows: rows };
+    if (fromKey || cx == null) {
+      var r = this.svg.getBoundingClientRect();
+      cx = r.left + x; cy = r.top + g.mt + g.ph / 2;
+    }
+    showTip(content, cx, cy);
+  };
+  LineChart.prototype.clearCross = function () { if (this.cross) this.cross.style.display = 'none'; };
+  LineChart.prototype.onKey = function (e) {
+    if (!this.spec) return;
+    var n = this.spec.x.length, i = this.active < 0 ? n - 1 : this.active;
+    if (e.key === 'ArrowRight') i = Math.min(n - 1, i + 1);
+    else if (e.key === 'ArrowLeft') i = Math.max(0, i - 1);
+    else if (e.key === 'Home') i = 0;
+    else if (e.key === 'End') i = n - 1;
+    else if (e.key === 'Escape') { this.clearCross(); hideTip(); return; }
+    else return;
+    e.preventDefault();
+    this.active = i; this.showIndex(i, true);
+  };
+
+  /* =====================================================================
+     Horizontal stacked bars (positive and negative segments, optional net marker)
+     spec: { ariaLabel, rows:[{ label, sub, dim, segments:[{ name, color, value }], net }],
+             axisFmt, tipFmt, endFmt(row), legend:[{name,color,kind}], netMarker, barH }
+     ===================================================================== */
+  function BarChart(host) {
+    this.host = host; this.spec = null; this._w = 0;
+    host.classList.add('viz', 'viz-bars');
+    this.legendEl = h('ul', 'legend'); this.legendEl.setAttribute('aria-hidden', 'true');
+    this.plotEl = h('div', 'plot');
+    host.appendChild(this.legendEl); host.appendChild(this.plotEl);
+    host.__chart = this; charts.push(this);
+    var self = this;
+    this.plotEl.addEventListener('pointermove', function (e) { self.onPointer(e); });
+    this.plotEl.addEventListener('pointerdown', function (e) { self.onPointer(e); });
+    this.plotEl.addEventListener('pointerleave', function () { hideTip(); });
+    this.plotEl.addEventListener('focusin', function (e) { self.onFocus(e); });
+    this.plotEl.addEventListener('focusout', function () { hideTip(); });
+    if (ro) ro.observe(host);
+  }
+  BarChart.prototype.set = function (spec) { this.spec = spec; this.render(); };
+  BarChart.prototype.render = function () {
+    var sp = this.spec; if (!sp) return;
+    var W = Math.floor(this.plotEl.clientWidth || this.host.clientWidth);
+    if (W < 160) return;
+    this._w = this.host.clientWidth;
+    buildLegend(this.legendEl, sp.legend || []);
+    var compact = W < 520;
+    var barH = Math.min(24, sp.barH || 22);
+    var rowH = compact ? barH + 34 : barH + 22;
+    var mt = 8, mb = 30, rows = sp.rows;
+    var H = mt + rows.length * rowH + mb;
+    var lo = 0, hi = 0;
+    rows.forEach(function (r) {
+      var p = 0, q = 0;
+      r.segments.forEach(function (s) { if (s.value >= 0) p += s.value; else q += s.value; });
+      hi = Math.max(hi, p, r.net != null ? r.net : 0); lo = Math.min(lo, q);
+    });
+    if (hi === 0 && lo === 0) hi = 1;
+    var nt = niceTicks(lo, hi, W < 520 ? 3 : 5);
+    /* keep the left edge at the true negative extent, not at the next rounded tick */
+    var dlo = lo < 0 ? lo - (nt.hi - lo) * 0.02 : 0;
+    var vticks = nt.ticks.filter(function (t) { return t >= dlo - 1e-9; });
+    var endTexts = rows.map(function (r) { return sp.endFmt ? sp.endFmt(r) : ''; });
+    var endW = 0; endTexts.forEach(function (t) { endW = Math.max(endW, textWidth(t, 600)); });
+    var lw = 0;
+    if (!compact) { rows.forEach(function (r) { lw = Math.max(lw, textWidth(r.label, 600, 12.5), r.sub ? textWidth(r.sub, 500, 11) : 0); }); lw = Math.min(Math.ceil(lw) + 18, Math.floor(W * 0.36)); }
+    var ml = compact ? 8 : lw, mr = Math.ceil(endW) + 16;
+    var pw = W - ml - mr;
+    var span = nt.hi - dlo;
+    var xPos = function (v) { return ml + (v - dlo) / span * pw; };
+    var x0 = xPos(0);
+    this.g = { H: H };
+    var out = ['<svg width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" focusable="false">'];
+    var tickFmt = sp.axisFmt || fmt.int;
+    vticks.forEach(function (t) {
+      var x = crisp(xPos(t));
+      if (Math.abs(t) > 1e-9) out.push('<line class="grid" x1="' + x + '" x2="' + x + '" y1="' + mt + '" y2="' + (H - mb) + '"/>');
+      out.push('<text class="tick" x="' + x + '" y="' + (H - 9) + '" text-anchor="middle">' + esc(tickFmt(t)) + '</text>');
+    });
+    var zx = crisp(x0);
+    out.push('<line class="axis" x1="' + zx + '" x2="' + zx + '" y1="' + mt + '" y2="' + (H - mb) + '"/>');
+    var R = 4, gap = 1;
+    rows.forEach(function (r, ri) {
+      var y0 = mt + ri * rowH;
+      var by = compact ? y0 + 20 : y0 + (rowH - barH) / 2;
+      var cy = by + barH / 2;
+      var label = r.label + (r.sub ? ' ' + r.sub : '');
+      var segs = r.segments.filter(function (s) { return s.value !== 0; });
+      var label2 = segs.map(function (s) { return s.name + ' ' + (sp.tipFmt || fmt.int)(s.value); }).join(', ');
+      var aria = label + ': ' + label2 + (r.net != null ? ', net ' + (sp.tipFmt || fmt.int)(r.net) : '');
+      out.push('<g class="row' + (r.dim ? ' dim' : '') + '" data-r="' + ri + '" tabindex="0" role="img" aria-label="' + esc(aria) + '">');
+      out.push('<rect class="rowhit" x="0" y="' + y0 + '" width="' + W + '" height="' + rowH + '" fill="transparent"/>');
+      if (compact) {
+        out.push('<text class="rlabel" x="' + ml + '" y="' + (y0 + 13) + '">' + esc(r.label) + (r.sub ? '<tspan class="rsub" dx="6">' + esc(r.sub) + '</tspan>' : '') + '</text>');
+      } else {
+        out.push('<text class="rlabel" x="' + (ml - 12) + '" y="' + (cy + (r.sub ? -1 : 4)) + '" text-anchor="end">' + esc(r.label) + '</text>');
+        if (r.sub) out.push('<text class="rsub" x="' + (ml - 12) + '" y="' + (cy + 13) + '" text-anchor="end">' + esc(r.sub) + '</text>');
+      }
+      /* stack positives to the right, negatives to the left */
+      var pos = segs.filter(function (s) { return s.value > 0; }), neg = segs.filter(function (s) { return s.value < 0; });
+      var cur = 0;
+      pos.forEach(function (s, k) {
+        var a = xPos(cur), b = xPos(cur + s.value); cur += s.value;
+        var l = a + (k > 0 ? gap : 0), rgt = b - (k < pos.length - 1 ? gap : 0);
+        out.push(segPath(l, rgt, by, barH, 0, k === pos.length - 1 ? R : 0, s.color));
+      });
+      cur = 0;
+      neg.forEach(function (s, k) {
+        var b = xPos(cur), a = xPos(cur + s.value); cur += s.value;
+        var rgt = b - (k > 0 ? gap : 0), l = a + (k < neg.length - 1 ? gap : 0);
+        out.push(segPath(l, rgt, by, barH, k === neg.length - 1 ? R : 0, 0, s.color));
+      });
+      if (sp.netMarker && r.net != null && neg.length) {
+        out.push('<circle class="dot net" cx="' + xPos(r.net).toFixed(1) + '" cy="' + cy.toFixed(1) + '" r="4.5"/>');
+      }
+      var endX = xPos(Math.max(0, r.net != null ? r.net : 0, pos.reduce(function (a, s) { return a + s.value; }, 0))) + 10;
+      if (endTexts[ri]) out.push('<text class="lbl end" x="' + endX.toFixed(1) + '" y="' + (cy + 4).toFixed(1) + '">' + esc(endTexts[ri]) + '</text>');
+      out.push('</g>');
+    });
+    out.push('</svg>');
+    this.plotEl.innerHTML = out.join('');
+    this.svg = this.plotEl.firstChild;
+  };
+  /* one segment: left/right radius apply to the data end only, never the baseline */
+  function segPath(l, r, y, hgt, rl, rr, color) {
+    var w = r - l; if (w < 0.75) return '';
+    rl = Math.min(rl, w / 2); rr = Math.min(rr, w / 2);
+    var b = y + hgt;
+    var d = 'M' + (l + rl).toFixed(2) + ' ' + y +
+      'H' + (r - rr).toFixed(2) + (rr ? 'A' + rr + ' ' + rr + ' 0 0 1 ' + r.toFixed(2) + ' ' + (y + rr) : '') +
+      'V' + (b - rr) + (rr ? 'A' + rr + ' ' + rr + ' 0 0 1 ' + (r - rr).toFixed(2) + ' ' + b : '') +
+      'H' + (l + rl).toFixed(2) + (rl ? 'A' + rl + ' ' + rl + ' 0 0 1 ' + l.toFixed(2) + ' ' + (b - rl) : '') +
+      'V' + (y + rl) + (rl ? 'A' + rl + ' ' + rl + ' 0 0 1 ' + (l + rl).toFixed(2) + ' ' + y : '') + 'Z';
+    return '<path class="seg" d="' + d + '" style="fill:' + color + '"/>';
+  }
+  BarChart.prototype.rowContent = function (ri) {
+    var sp = this.spec, r = sp.rows[ri], f = sp.tipFmt || fmt.int;
+    var rows = r.segments.filter(function (s) { return s.value !== 0; }).map(function (s) { return { name: s.name, value: f(s.value), color: s.color, kind: 'box' }; });
+    if (r.net != null) rows.push({ name: r.netName || 'Net', value: f(r.net), kind: 'dot', strong: true });
+    return { title: r.label + (r.sub ? ' ' + r.sub : ''), rows: rows, foot: r.foot };
+  };
+  BarChart.prototype.onPointer = function (e) {
+    var g = e.target.closest ? e.target.closest('.row') : null;
+    if (!g) { hideTip(); return; }
+    showTip(this.rowContent(Number(g.getAttribute('data-r'))), e.clientX, e.clientY);
+  };
+  BarChart.prototype.onFocus = function (e) {
+    var g = e.target.closest ? e.target.closest('.row') : null; if (!g) return;
+    var r = g.getBoundingClientRect();
+    showTip(this.rowContent(Number(g.getAttribute('data-r'))), r.left + r.width * 0.5, r.top + r.height / 2);
+  };
+
+  var Viz = { fmt: fmt, line: function (host) { return new LineChart(host); }, bars: function (host) { return new BarChart(host); },
+              table: buildTable, hideTip: hideTip, refresh: function () { charts.forEach(function (c) { c.render(); }); }, niceTicks: niceTicks };
+  root.Viz = Viz;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+<script>
+/* UI wiring: controls, rendering, tabs, A/B calculator, spec export. */
+(function () {
+  'use strict';
+  var M = window.Model, V = window.Viz, S = window.Spec, F = V.fmt;
+
+  function $(s, r) { return (r || document).querySelector(s); }
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function clamp(x, lo, hi) { return Math.min(hi, Math.max(lo, x)); }
+  function decimals(step) { var s = String(step), i = s.indexOf('.'); return i < 0 ? 0 : s.length - i - 1; }
+  function clone(o) { return JSON.parse(JSON.stringify(o)); }
+
+  /* ---------------- state ---------------- */
+  var state = M.defaults();
+  var AB_DEF = { baseline: 14, mde: 10, mdeMode: 'rel', cohort: 20000, allocation: 100, confidence: 95, power: 80, variants: 2, maturation: 7 };
+  var AB_R = {
+    baseline: { min: 0.5, max: 90, step: 0.1 }, mdeRel: { min: 0.5, max: 100, step: 0.5 }, mdeAbs: { min: 0.1, max: 30, step: 0.1 },
+    cohort: { min: 500, max: 500000, step: 500 }, allocation: { min: 5, max: 100, step: 5 }, maturation: { min: 0, max: 60, step: 1 }
+  };
+  var ab = clone(AB_DEF);
+  var specP = { name: 'Territory War', tol: 0.5, view: 'preview' };
+  var activeTab = 'simulator';
+  var fields = [], toggleSync = [], segSync = [];
+
+  /* ---------------- scheduling ---------------- */
+  var queued = false;
+  function schedule() { if (queued) return; queued = true; requestAnimationFrame(function () { queued = false; render(); }); }
+  function syncAll(skipFocused) { fields.forEach(function (f) { f.sync(skipFocused); }); toggleSync.forEach(function (f) { f(); }); segSync.forEach(function (f) { f(); }); }
+
+  /* ---------------- controls ---------------- */
+  function makeField(cfg) {
+    var wrap = el('div', cfg.mini ? 'mini' : 'field');
+    var lab = el('label', null, cfg.label); lab.htmlFor = cfg.id;
+    var num = el('span', 'num');
+    if (cfg.prefix) num.appendChild(el('span', 'unit', cfg.prefix));
+    var inp = el('input'); inp.type = 'number'; inp.id = cfg.id; inp.setAttribute('inputmode', 'decimal'); inp.setAttribute('autocomplete', 'off');
+    num.appendChild(inp);
+    var unitEl = null;
+    if (cfg.unit != null || cfg.unitFn) { unitEl = el('span', 'unit', ''); num.appendChild(unitEl); }
+    if (cfg.mini) { wrap.appendChild(lab); wrap.appendChild(num); }
+    else { var top = el('div', 'field-top'); top.appendChild(lab); top.appendChild(num); wrap.appendChild(top); }
+    var rng = null;
+    if (cfg.slider) { rng = el('input'); rng.type = 'range'; rng.id = cfg.id + '-range'; rng.setAttribute('aria-label', cfg.label); wrap.appendChild(rng); }
+    if (cfg.hint) wrap.appendChild(el('p', 'hint', cfg.hint));
+    function unitText() { return cfg.unitFn ? cfg.unitFn() : (cfg.unit || ''); }
+    /* show what the model really holds: at least 2 decimals when it has them (4.99 must not read as 5) */
+    function fmtv(v) { return String(Number(v.toFixed(Math.max(decimals(cfg.range().step), 2)))); }
+    function sync(skipFocused) {
+      var r = cfg.range(), v = cfg.get();
+      inp.min = r.min; inp.max = r.max; inp.step = r.step;
+      if (rng) { rng.min = r.min; rng.max = r.max; rng.step = r.step; }
+      if (!(skipFocused && document.activeElement === inp)) inp.value = fmtv(v);
+      if (rng) {
+        rng.value = v; rng.style.setProperty('--p', ((v - r.min) / (r.max - r.min) * 100) + '%');
+        rng.setAttribute('aria-valuetext', (cfg.prefix || '') + fmtv(v) + (unitText() ? ' ' + unitText() : ''));
+      }
+      if (unitEl) unitEl.textContent = unitText();
+    }
+    function commit(v) { var r = cfg.range(); cfg.set(clamp(v, r.min, r.max)); syncAll(true); schedule(); }
+    if (rng) rng.addEventListener('input', function () { commit(Number(rng.value)); });
+    inp.addEventListener('input', function () { var v = parseFloat(inp.value); if (isFinite(v)) commit(v); });
+    inp.addEventListener('change', function () { var v = parseFloat(inp.value); if (!isFinite(v)) v = cfg.get(); commit(v); inp.value = fmtv(cfg.get()); });
+    var f = { el: wrap, sync: sync };
+    fields.push(f);
+    return f;
+  }
+
+  function segmented(opts) {
+    var box = el('div', 'seg-ctl'); box.setAttribute('role', 'radiogroup'); box.setAttribute('aria-label', opts.label);
+    var btns = opts.options.map(function (o) {
+      var b = el('button', null, o.t); b.type = 'button'; b.setAttribute('role', 'radio'); b.dataset.v = String(o.v);
+      b.addEventListener('click', function () { opts.set(o.v); syncAll(true); schedule(); });
+      box.appendChild(b); return b;
+    });
+    function sync() { var cur = String(opts.get()); btns.forEach(function (b) { var on = b.dataset.v === cur; b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; }); }
+    box.addEventListener('keydown', function (e) {
+      var k = e.key; if (['ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp'].indexOf(k) < 0) return;
+      var i = 0; btns.forEach(function (b, n) { if (b.getAttribute('aria-checked') === 'true') i = n; });
+      var d = (k === 'ArrowRight' || k === 'ArrowDown') ? 1 : -1, nb = btns[(i + d + btns.length) % btns.length];
+      nb.click(); nb.focus(); e.preventDefault();
+    });
+    segSync.push(sync);
+    return { el: box, sync: sync };
+  }
+
+  /* ---- simulator controls ---- */
+  var retNoteTimer = 0;
+  function setSim(key, v) {
+    var P = M.PARAMS, before = { d1: state.d1, d7: state.d7, d30: state.d30 };
+    state[key] = clamp(v, P[key].min, P[key].max);
+    if (key === 'd1' || key === 'd7' || key === 'd30') {
+      if (key === 'd1') state.d7 = Math.min(state.d7, state.d1 - 0.5);
+      if (key === 'd7') state.d7 = Math.min(state.d7, state.d1 - 0.5);
+      state.d7 = Math.max(P.d7.min, state.d7);
+      state.d30 = Math.max(P.d30.min, Math.min(state.d30, state.d7 - 0.5));
+      var moved = [];
+      ['d7', 'd30'].forEach(function (k) { if (k !== key && Math.abs(state[k] - before[k]) > 1e-9) moved.push(k.toUpperCase()); });
+      if (key === 'd7' && Math.abs(state.d7 - v) > 1e-9) moved.push('D7');
+      if (key === 'd30' && Math.abs(state.d30 - v) > 1e-9) moved.push('D30');
+      var n = $('#ret-note');
+      if (n && moved.length) {
+        n.textContent = moved.join(' and ') + ' held below the previous day so that D1 > D7 > D30.';
+        clearTimeout(retNoteTimer); retNoteTimer = setTimeout(function () { n.textContent = ''; }, 3200);
+      }
+    }
+  }
+  function simField(key, label, o) {
+    o = o || {};
+    return makeField({ id: 'f-' + key, label: label, slider: !!o.slider, mini: !!o.mini, prefix: o.prefix, unit: o.unit, unitFn: o.unitFn, hint: o.hint,
+      range: function () { return M.PARAMS[key]; }, get: function () { return state[key]; }, set: function (v) { setSim(key, v); } });
+  }
+  var liftUnit = function () { return state.liftMode === 'abs' ? 'pp' : '%'; };
+  var TOGGLES = [
+    { k: 'A', title: 'Weekly Asynchronous Leagues', desc: 'Better D7 retention and more matches per session.',
+      fields: [{ key: 'A_d7Lift', label: 'D7 retention lift', unitFn: liftUnit }, { key: 'A_matchesLift', label: 'Matches per session', unit: '%' }] },
+    { k: 'B', title: 'Monthly Conquer Pass', desc: 'A premium reward track sold per month.',
+      fields: [{ key: 'B_convLift', label: 'IAP conversion lift', unitFn: liftUnit }, { key: 'B_arppuLift', label: 'ARPPU lift', prefix: '$' }, { key: 'B_price', label: 'Pass price', prefix: '$' }] },
+    { k: 'C', title: 'No-Ads + Starter Skin Bundle', desc: 'Offered at Silver League. Buyers see fewer interstitials.',
+      fields: [{ key: 'C_convLift', label: 'IAP conversion lift', unitFn: liftUnit }, { key: 'C_price', label: 'Bundle price', prefix: '$' }, { key: 'C_adCut', label: 'Interstitial revenue cut', unit: '%' }] }
+  ];
+  function toggleCard(t) {
+    var card = el('div', 'tg'); card.dataset.t = t.k;
+    var top = el('div', 'tg-top'), tx = el('div');
+    var ttl = el('div', 'tg-title'); ttl.appendChild(el('span', 'tg-k', t.k)); ttl.appendChild(document.createTextNode(t.title));
+    tx.appendChild(ttl); tx.appendChild(el('div', 'tg-desc', t.desc)); top.appendChild(tx);
+    var sw = el('label', 'switch'), cb = el('input');
+    cb.type = 'checkbox'; cb.id = 'sw-' + t.k; cb.setAttribute('role', 'switch'); cb.setAttribute('aria-label', 'Toggle ' + t.k + ': ' + t.title);
+    cb.addEventListener('change', function () { state[t.k + '_on'] = cb.checked; card.classList.toggle('off', !cb.checked); schedule(); });
+    sw.appendChild(cb); sw.appendChild(el('span', 'trk')); sw.appendChild(el('span', 'thm')); top.appendChild(sw); card.appendChild(top);
+    var fl = el('div', 'tg-fields');
+    t.fields.forEach(function (f) { fl.appendChild(simField(f.key, f.label, { mini: true, prefix: f.prefix, unit: f.unit, unitFn: f.unitFn }).el); });
+    card.appendChild(fl);
+    toggleSync.push(function () { cb.checked = !!state[t.k + '_on']; card.classList.toggle('off', !cb.checked); });
+    return card;
+  }
+  function buildSim() {
+    var a = $('#g-audience'), b = $('#g-ads'), c = $('#g-iap'), d = $('#g-liveops'), lc = $('#g-lift');
+    a.appendChild(simField('dau', 'Daily active users', { slider: true }).el);
+    a.appendChild(simField('d1', 'D1 retention', { slider: true, unit: '%' }).el);
+    a.appendChild(simField('d7', 'D7 retention', { slider: true, unit: '%' }).el);
+    a.appendChild(simField('d30', 'D30 retention', { slider: true, unit: '%' }).el);
+    var rn = el('p', 'note-live'); rn.id = 'ret-note'; rn.setAttribute('role', 'status'); a.appendChild(rn);
+    b.appendChild(simField('interstitials', 'Interstitials per DAU per day', { slider: true }).el);
+    b.appendChild(simField('rewarded', 'Rewarded views per DAU per day', { slider: true }).el);
+    b.appendChild(simField('ecpm', 'Blended eCPM', { slider: true, prefix: '$' }).el);
+    c.appendChild(simField('iapConv', 'IAP conversion', { slider: true, unit: '%', hint: 'Share of DAU that buys at least once in 30 days.' }).el);
+    c.appendChild(simField('iapPrice', 'Average IAP price', { slider: true, prefix: '$' }).el);
+    var det = el('details', 'adv'); det.appendChild(el('summary', null, 'Advanced'));
+    det.appendChild(simField('ppp', 'Purchases per payer in 30 days', { slider: true }).el); c.appendChild(det);
+    lc.appendChild(el('span', null, 'Read lifts as'));
+    lc.appendChild(segmented({ label: 'Read lifts as', options: [{ v: 'abs', t: 'Absolute points' }, { v: 'rel', t: 'Relative %' }],
+      get: function () { return state.liftMode; }, set: function (v) { state.liftMode = v; } }).el);
+    TOGGLES.forEach(function (t) { d.appendChild(toggleCard(t)); });
+    $('#sim-reset').addEventListener('click', function () { state = M.defaults(); syncAll(false); schedule(); toast('Simulator reset to defaults'); });
+  }
+
+  /* ---------------- charts ---------------- */
+  function bindCard(id, chart) {
+    var root = $('#' + id), body = $('.chart-body', root), tbl = $('.chart-table', root), btn = $('.tbl-toggle', root);
+    var c = { chart: chart, table: null, root: root };
+    c.refresh = function () { if (tbl && !tbl.hidden && c.table) V.table(tbl, c.table); };
+    if (btn) btn.addEventListener('click', function () {
+      var show = tbl.hidden; tbl.hidden = !show; body.hidden = show;
+      btn.setAttribute('aria-pressed', String(show)); btn.textContent = show ? 'Chart' : 'Table'; V.hideTip();
+      if (show) c.refresh(); else if (chart) chart.render();
+    });
+    return c;
+  }
+  var cards = {};
+  function buildCharts() {
+    cards.split = bindCard('card-split', V.bars($('#card-split .chart-body')));
+    cards.cum = bindCard('card-cum', V.line($('#card-cum .chart-body')));
+    cards.arpdau = bindCard('card-arpdau', V.line($('#card-arpdau .chart-body')));
+    cards.ret = bindCard('card-ret', V.line($('#card-ret .chart-body')));
+    cards.impact = bindCard('card-impact', V.bars($('#card-impact .chart-body')));
+    cards.ab = bindCard('card-ab', V.line($('#card-ab .chart-body')));
+  }
+
+  function setDelta(sel, change, text, ref) {
+    var n = $(sel); n.textContent = '';
+    var cls = Math.abs(change) < 1e-9 ? 'flat' : (change > 0 ? 'up' : 'down');
+    n.appendChild(el('span', 'delta ' + cls, (cls === 'flat' ? '– ' : change > 0 ? '▲ ' : '▼ ') + text));
+    if (ref) n.appendChild(el('span', 'ref', ref));
+  }
+  function setText(sel, t) { var n = $(sel); if (n.textContent !== t) n.textContent = t; }
+  function activeLabel(s) { var on = ['A', 'B', 'C'].filter(function (k) { return s[k + '_on']; }); return on.length ? (on.length === 1 ? 'Toggle ' : 'Toggles ') + on.join(', ') : 'no toggles on'; }
+
+  function insightsFor(r) {
+    var s = r.s, out = [], names = { A: 'Weekly Leagues', B: 'Conquer Pass', C: 'No-Ads bundle' };
+    var why = { A: 'More matches per session mean more ad impressions, and better retention keeps more players.', B: 'Extra payers buying the pass.', C: 'Extra payers buying the bundle, less some interstitial revenue.' };
+    var on = ['A', 'B', 'C'].filter(function (k) { return s[k + '_on']; });
+    if (!on.length) return [['No LiveOps toggle is on. ', 'LiveOps equals the baseline. Switch a toggle on to see what it does.']];
+    var best = on.slice().sort(function (x, y) { return r.deltaAlone[y].net - r.deltaAlone[x].net; })[0];
+    var share = r.delta.net > 0 ? Math.round(r.deltaAlone[best].net / r.delta.net * 100) : null;
+    var bnet = r.deltaAlone[best].net;
+    if (bnet >= 0) out.push(['Biggest lever: ' + names[best] + '. ', 'On its own it adds ' + F.signedMoneyShort(bnet) + ' over 30 days' + (share != null && on.length > 1 ? ' (' + share + '% of the combined gain)' : '') + '. ' + why[best]]);
+    else out.push(['No toggle pays for itself on these inputs. ', 'The best one, ' + names[best] + ', still changes 30-day revenue by ' + F.signedMoneyShort(bnet) + '. Raise a lift or lower a cost.']);
+    if (s.C_on) {
+      var conv = M.convDelta(s, s.C_convLift) * s.dau, loss = r.alone.C.tot.loss, net = r.deltaAlone.C.net;
+      if (conv > 0) out.push(['No-Ads bundle is net-' + (net >= 0 ? 'positive' : 'negative') + '. ', 'Each converted player pays ' + F.money(s.C_price, 2) + ' and costs about ' + F.money(loss / conv, 2) + ' in lost interstitial revenue, so the bundle nets ' + F.signedMoneyShort(net) + ' over 30 days.']);
+    }
+    if (s.A_on) out.push(['Retention lift reaches new installs only. ', 'Day-30 DAU ends ' + F.signedPct((r.live.tot.dau30 / s.dau - 1) * 100) + ' against baseline (' + F.int(r.live.tot.dau30) + ' vs ' + F.int(s.dau) + '). Players who already installed are unchanged.']);
+    var alt = r.alt, altName = alt.mode === 'rel' ? 'relative percentages' : 'absolute points';
+    out.push(['Sensitivity. ', 'Read the lifts as ' + altName + ' instead and LTV30 uplift becomes ' + F.signedPct(alt.ltvUplift * 100) + ' (revenue ' + F.signedPct(alt.revUplift * 100) + ').']);
+    return out;
+  }
+
+  function renderSim() {
+    var r = M.compute(state), s = r.s, b = r.base.tot, l = r.live.tot;
+    setText('#k-hero', F.signedPct(r.ltvUplift * 100, 1));
+    var sub = $('#k-hero-sub'); sub.textContent = '';
+    sub.appendChild(document.createTextNode('From ' + F.money(b.ltv30, 3) + ' to ' + F.money(l.ltv30, 3) + ' per install over 30 days. As ' + (r.alt.mode === 'rel' ? 'relative %' : 'absolute points') + ' the same lifts give '));
+    sub.appendChild(el('b', null, F.signedPct(r.alt.ltvUplift * 100, 1))); sub.appendChild(document.createTextNode('.'));
+    setText('#k-rev', F.moneyShort(l.rev));
+    setDelta('#k-rev-d', r.delta.net, F.signedMoneyShort(r.delta.net) + ' (' + F.signedPct(r.revUplift * 100) + ')', 'baseline ' + F.moneyShort(b.rev));
+    setText('#k-arpdau', F.money(l.arpdau, 4));
+    setDelta('#k-arpdau-d', r.arpdauUplift, F.signedPct(r.arpdauUplift * 100), 'baseline ' + F.money(b.arpdau, 4));
+    setText('#k-dau', F.countShort(l.dau30));
+    setDelta('#k-dau-d', l.dau30 - s.dau, F.signedPct((l.dau30 / s.dau - 1) * 100), 'baseline ' + F.countShort(s.dau));
+    var mixB = b.iap / b.rev * 100, mixL = l.iap / l.rev * 100;
+    setText('#k-mix', F.pct(mixL, 1));
+    setDelta('#k-mix-d', mixL - mixB, (mixL - mixB >= 0 ? '+' : '-') + Math.abs(mixL - mixB).toFixed(1) + ' pp', 'baseline ' + F.pct(mixB, 1));
+    setText('#mode-note', s.liftMode === 'abs'
+      ? 'Absolute points: D7 ' + s.d7.toFixed(1) + '% + ' + s.A_d7Lift + ' pp = ' + r.d7Eff.toFixed(1) + '%. The optimistic reading.'
+      : 'Relative: D7 ' + s.d7.toFixed(1) + '% × ' + (1 + s.A_d7Lift / 100).toFixed(3) + ' = ' + r.d7Eff.toFixed(2) + '%. The conservative reading.');
+    var ul = $('#sim-insights'); ul.textContent = '';
+    insightsFor(r).forEach(function (p) { var li = el('li'); li.appendChild(el('b', null, p[0])); li.appendChild(document.createTextNode(p[1])); ul.appendChild(li); });
+    var mb = $('#minibar'); mb.textContent = '';
+    [['LTV30', F.signedPct(r.ltvUplift * 100, 1)], ['Revenue', F.moneyShort(l.rev)], ['ARPDAU', F.money(l.arpdau, 4)]].forEach(function (p) {
+      var sp = el('span', null, p[0] + ' '); sp.appendChild(el('b', null, p[1])); mb.appendChild(sp);
+    });
+
+    var IAA = 'var(--c-iaa)', IAP = 'var(--c-iap)', BASE = 'var(--c-base)', LIVE = 'var(--c-live)';
+    var money0 = function (v) { return F.money(v, 0); };
+    /* 1. revenue split */
+    cards.split.chart.set({
+      ariaLabel: '30-day revenue split between ad revenue and in-app purchases, baseline against LiveOps',
+      rows: [
+        { label: 'Baseline', segments: [{ name: 'Ad revenue (IAA)', color: IAA, value: b.iaa }, { name: 'In-app purchases (IAP)', color: IAP, value: b.iap }], net: b.rev, netName: 'Total' },
+        { label: 'LiveOps', sub: activeLabel(s), segments: [{ name: 'Ad revenue (IAA)', color: IAA, value: l.iaa }, { name: 'In-app purchases (IAP)', color: IAP, value: l.iap }], net: l.rev, netName: 'Total' }
+      ],
+      axisFmt: F.moneyAxis, tipFmt: money0, endFmt: function (row) { return F.moneyShort(row.net); },
+      legend: [{ name: 'Ad revenue (IAA)', color: IAA, kind: 'box' }, { name: 'In-app purchases (IAP)', color: IAP, kind: 'box' }]
+    });
+    cards.split.table = { caption: '30-day projected revenue by source', head: ['Scenario', 'Ad revenue (IAA)', 'In-app purchases (IAP)', 'Total', 'Purchases share'],
+      rows: [['Baseline', money0(b.iaa), money0(b.iap), money0(b.rev), F.pct(mixB, 1)], ['LiveOps (' + activeLabel(s) + ')', money0(l.iaa), money0(l.iap), money0(l.rev), F.pct(mixL, 1)]] };
+    cards.split.refresh();
+    /* 2. cumulative revenue */
+    var days = r.base.day;
+    cards.cum.chart.set({
+      ariaLabel: 'Cumulative revenue over 30 days, baseline against LiveOps', x: days, xTicks: [1, 5, 10, 15, 20, 25, 30],
+      series: [{ id: 'base', name: 'Baseline', color: BASE, values: r.base.cum }, { id: 'live', name: 'LiveOps', color: LIVE, values: r.live.cum }],
+      yTickFmt: F.moneyAxis, tipFmt: money0, endFmt: F.moneyShort,
+      tipTitle: function (i) { return 'Day ' + (i + 1); },
+      tipExtra: function (i) { return [{ name: 'Difference', value: F.signedMoneyShort(r.live.cum[i] - r.base.cum[i]), kind: 'none', strong: true }]; }
+    });
+    cards.cum.table = { caption: 'Cumulative revenue by day', head: ['Day', 'Baseline', 'LiveOps', 'Difference'],
+      rows: days.map(function (d, i) { return [String(d), money0(r.base.cum[i]), money0(r.live.cum[i]), F.signedMoneyShort(r.live.cum[i] - r.base.cum[i])]; }) };
+    cards.cum.refresh();
+    /* 3. ARPDAU */
+    var a4 = function (v) { return '$' + v.toFixed(4); };
+    cards.arpdau.chart.set({
+      ariaLabel: 'ARPDAU by day, baseline against LiveOps', x: days, xTicks: [1, 5, 10, 15, 20, 25, 30],
+      series: [{ id: 'base', name: 'Baseline', color: BASE, values: r.base.arpdau }, { id: 'live', name: 'LiveOps', color: LIVE, values: r.live.arpdau }],
+      yMin: Math.floor(Math.min.apply(null, r.base.arpdau.concat(r.live.arpdau)) * 0.8 * 200) / 200,
+      yTickFmt: function (v) { return '$' + v.toFixed(3); }, tipFmt: a4, endFmt: a4,
+      tipTitle: function (i) { return 'Day ' + (i + 1); },
+      tipExtra: function (i) { var d = r.live.arpdau[i] / r.base.arpdau[i] - 1; return [{ name: 'Change', value: F.signedPct(d * 100), kind: 'none', strong: true }]; }
+    });
+    cards.arpdau.table = { caption: 'ARPDAU by day', head: ['Day', 'Baseline', 'LiveOps', 'Change'],
+      rows: days.map(function (d, i) { return [String(d), a4(r.base.arpdau[i]), a4(r.live.arpdau[i]), F.signedPct((r.live.arpdau[i] / r.base.arpdau[i] - 1) * 100)]; }) };
+    cards.arpdau.refresh();
+    /* 4. retention */
+    var d0 = []; for (var i = 1; i <= 30; i++) d0.push(i);
+    var rb = d0.map(function (d) { return r.R[d] * 100; }), rl = d0.map(function (d) { return (s.A_on ? r.Rp[d] : r.R[d]) * 100; });
+    var i7 = d0.indexOf(7);
+    var markers = [{ x: 7, series: 'base', label: rb[i7].toFixed(1) + '%', side: s.A_on ? 'below' : 'above' }];
+    if (s.A_on) markers.push({ x: 7, series: 'live', label: rl[i7].toFixed(1) + '%', side: 'above' });
+    cards.ret.chart.set({
+      ariaLabel: 'Retention curve from day 1 to day 30, baseline against LiveOps', x: d0, xTicks: [1, 7, 14, 21, 30], xTickFmt: function (d) { return 'D' + d; },
+      series: [{ id: 'base', name: 'Baseline', color: BASE, values: rb, end: false }, { id: 'live', name: 'LiveOps', color: LIVE, values: rl, end: false }],
+      endLabels: false, height: 250, markers: markers,
+      yTickFmt: function (v) { return v + '%'; }, tipFmt: function (v) { return v.toFixed(1) + '%'; },
+      tipTitle: function (i) { return 'Day ' + d0[i]; }
+    });
+    cards.ret.table = { caption: 'Share of an install cohort still playing', head: ['Day', 'Baseline', 'LiveOps'],
+      rows: d0.map(function (d, k) { return ['D' + d, rb[k].toFixed(1) + '%', rl[k].toFixed(1) + '%']; }) };
+    cards.ret.refresh();
+    /* 5. each toggle on its own */
+    var nm = { A: 'Weekly Leagues', B: 'Conquer Pass', C: 'No-Ads bundle' };
+    function row(k) {
+      var d = r.deltaAlone[k], on = s[k + '_on'];
+      return { label: nm[k], sub: 'Toggle ' + k + (on ? '' : ', off'), dim: !on, net: d.net, foot: on ? null : 'Switched off, shown for comparison',
+        segments: [{ name: 'Ad revenue (IAA)', color: IAA, value: d.iaa }, { name: 'In-app purchases (IAP)', color: IAP, value: d.iap }] };
+    }
+    var comb = { label: 'Selected package', sub: activeLabel(s), net: r.delta.net, foot: 'Includes interaction between toggles',
+      segments: [{ name: 'Ad revenue (IAA)', color: IAA, value: r.delta.iaa }, { name: 'In-app purchases (IAP)', color: IAP, value: r.delta.iap }] };
+    var impactRows = [row('A'), row('B'), row('C'), comb];
+    cards.impact.chart.set({
+      ariaLabel: '30-day revenue change from each toggle on its own and from the selected package', rows: impactRows, netMarker: true,
+      axisFmt: F.moneyAxis, tipFmt: F.signedMoneyShort, endFmt: function (rw) { return F.signedMoneyShort(rw.net); },
+      legend: [{ name: 'Ad revenue (IAA)', color: IAA, kind: 'box' }, { name: 'In-app purchases (IAP)', color: IAP, kind: 'box' }, { name: 'Net', kind: 'dot' }]
+    });
+    cards.impact.table = { caption: '30-day revenue change against baseline', head: ['Row', 'Ad revenue (IAA)', 'In-app purchases (IAP)', 'Net'],
+      rows: impactRows.map(function (x) { return [x.label + ' (' + x.sub + ')', F.signedMoneyShort(x.segments[0].value), F.signedMoneyShort(x.segments[1].value), F.signedMoneyShort(x.net)]; }) };
+    cards.impact.refresh();
+  }
+
+  /* ---------------- A/B test calculator ---------------- */
+  function abField(key, label, rangeFn, o) {
+    o = o || {};
+    return makeField({ id: 'ab-' + key, label: label, slider: !!o.slider, prefix: o.prefix, unit: o.unit, unitFn: o.unitFn, hint: o.hint,
+      range: rangeFn, get: function () { return ab[key]; }, set: function (v) { ab[key] = v; } });
+  }
+  function abRounded(v, step) { return Number((Math.round(v / step) * step).toFixed(decimals(step) + 2)); }
+  function buildAB() {
+    var m = $('#g-ab-main'), t = $('#g-ab-traffic'), adv = $('#ab-adv-body');
+    m.appendChild(abField('baseline', 'Baseline rate', function () { return AB_R.baseline; }, { slider: true, unit: '%', hint: 'The metric today, for example D7 retention.' }).el);
+    m.appendChild(abField('mde', 'Minimum detectable effect', function () { return ab.mdeMode === 'rel' ? AB_R.mdeRel : AB_R.mdeAbs; },
+      { slider: true, unitFn: function () { return ab.mdeMode === 'rel' ? '% relative' : 'pp'; } }).el);
+    var seg = segmented({ label: 'Effect size is', options: [{ v: 'rel', t: 'Relative' }, { v: 'abs', t: 'Absolute points' }], get: function () { return ab.mdeMode; },
+      set: function (v) {
+        if (v === ab.mdeMode) return;
+        var x = v === 'abs' ? ab.baseline * ab.mde / 100 : ab.mde / ab.baseline * 100, r = v === 'abs' ? AB_R.mdeAbs : AB_R.mdeRel;
+        ab.mdeMode = v; ab.mde = clamp(abRounded(x, r.step), r.min, r.max);
+      } });
+    var w = el('div', 'field'); w.appendChild(seg.el); m.appendChild(w);
+    t.appendChild(abField('cohort', 'Daily cohort size', function () { return AB_R.cohort; }, { slider: true, hint: 'New players a day who are eligible for the test.' }).el);
+    t.appendChild(abField('allocation', 'Share of eligible traffic in the test', function () { return AB_R.allocation; }, { slider: true, unit: '%' }).el);
+    t.appendChild(abField('maturation', 'Days until the metric is readable', function () { return AB_R.maturation; }, { unit: 'days' }).el);
+    var chips = el('div', 'chips'); chips.style.marginTop = '8px';
+    [['Same day', 0], ['D1', 1], ['D7', 7], ['D30', 30]].forEach(function (c) {
+      var b = el('button', 'btn sm', c[0]); b.type = 'button';
+      b.addEventListener('click', function () { ab.maturation = c[1]; syncAll(false); schedule(); });
+      chips.appendChild(b);
+    });
+    t.appendChild(chips);
+    [['confidence', 'Confidence level', [[90, '90%'], [95, '95%'], [99, '99%']]], ['power', 'Statistical power', [[80, '80%'], [90, '90%']]], ['variants', 'Variants, control included', [[2, '2'], [3, '3'], [4, '4']]]].forEach(function (d) {
+      var f = el('div', 'field'); f.appendChild(el('div', 'hint', d[1])).style.marginBottom = '6px';
+      f.appendChild(segmented({ label: d[1], options: d[2].map(function (o) { return { v: o[0], t: o[1] }; }), get: function () { return ab[d[0]]; }, set: function (v) { ab[d[0]] = v; } }).el);
+      adv.appendChild(f);
+    });
+    var chipsLoad = $('#ab-chips');
+    [['A', 'Toggle A: D7 retention'], ['B', 'Toggle B: IAP conversion'], ['C', 'Toggle C: IAP conversion']].forEach(function (c) {
+      var b = el('button', 'btn sm', c[1]); b.type = 'button'; b.addEventListener('click', function () { loadFromSim(c[0]); }); chipsLoad.appendChild(b);
+    });
+    $('#ab-reset').addEventListener('click', function () { ab = clone(AB_DEF); syncAll(false); schedule(); toast('Calculator reset to defaults'); });
+  }
+  function loadFromSim(k) {
+    var s = M.sanitize(state), what;
+    if (k === 'A') { ab.baseline = s.d7; ab.mde = s.A_d7Lift; ab.maturation = 7; what = 'D7 retention'; }
+    else { ab.baseline = s.iapConv; ab.mde = k === 'B' ? s.B_convLift : s.C_convLift; ab.maturation = 30; what = '30-day IAP conversion'; }
+    ab.mdeMode = s.liftMode === 'abs' ? 'abs' : 'rel';
+    var r = ab.mdeMode === 'rel' ? AB_R.mdeRel : AB_R.mdeAbs;
+    ab.baseline = clamp(ab.baseline, AB_R.baseline.min, AB_R.baseline.max); ab.mde = clamp(ab.mde, r.min, r.max);
+    syncAll(false); schedule();
+    toast('Loaded Toggle ' + k + ': ' + what + ' ' + ab.baseline + '%, effect ' + (ab.mdeMode === 'rel' ? '+' + ab.mde + '% relative' : '+' + ab.mde + ' pp'));
+  }
+  function abInputs(mdeOverride) {
+    var rel = ab.mdeMode === 'rel';
+    return { baseline: ab.baseline / 100, mde: (mdeOverride != null ? mdeOverride : ab.mde) / 100, mode: ab.mdeMode, confidence: ab.confidence / 100, power: ab.power / 100,
+      variants: ab.variants, cohort: ab.cohort, allocation: ab.allocation / 100, maturation: ab.maturation };
+  }
+  function shortEffect(v, mode) { return '+' + Number(v.toFixed(2)) + (mode === 'rel' ? '%' : ' pp'); }
+  function effectText(mde, mode) { return mode === 'rel' ? '+' + Number(mde.toFixed(2)) + '% relative' : '+' + Number(mde.toFixed(2)) + ' pp'; }
+  function renderAB() {
+    var d = M.designTest(abInputs()), rel = ab.mdeMode === 'rel';
+    var err = $('#ab-err'); err.hidden = d.valid; if (!d.valid) err.textContent = d.error;
+    setText('#k2-days-l', 'Days to ' + ab.confidence + '% significance');
+    if (!d.valid) { ['#k2-hero', '#k2-days', '#k2-total', '#k2-perday', '#k2-weeks'].forEach(function (x) { setText(x, '–'); }); return; }
+    setText('#k2-hero', F.int(d.nPer));
+    var trim = function (v) { return Number((v * 100).toFixed(2)) + '%'; };
+    setText('#k2-hero-sub', 'To detect ' + trim(d.p1) + ' moving to ' + trim(d.p2) + ' (' + effectText(ab.mde, ab.mdeMode) + ') at ' + ab.confidence + '% confidence and ' + ab.power + '% power.');
+    setText('#k2-days', d.totalDays + (d.totalDays === 1 ? ' day' : ' days'));
+    setText('#k2-days-d', d.enrollDays + (d.enrollDays === 1 ? ' day' : ' days') + ' to enrol, ' + d.maturation + ' for the metric to mature');
+    setText('#k2-total', F.int(d.nTotal)); setText('#k2-total-d', d.variants + ' variants, control included');
+    setText('#k2-perday', F.int(d.perDay)); setText('#k2-perday-d', F.int(ab.cohort) + ' eligible a day × ' + ab.allocation + '% in the test');
+    setText('#k2-weeks', d.weeks + (d.weeks === 1 ? ' week' : ' weeks')); setText('#k2-weeks-d', 'Whole weeks, so weekday effects cancel out');
+    ['#k2-days-d', '#k2-total-d', '#k2-perday-d', '#k2-weeks-d'].forEach(function (x) { $(x).className = 'd ref'; });
+    /* curve: effect size on a log axis */
+    var lo = rel ? 1 : 0.3, hi = rel ? 60 : 20, N = 40, xs = [];
+    for (var i = 0; i < N; i++) xs.push(Number((lo * Math.pow(hi / lo, i / (N - 1))).toFixed(3)));
+    xs.push(ab.mde);
+    xs = xs.filter(function (v, k, a) { return a.indexOf(v) === k; }).sort(function (p, q) { return p - q; })
+      .filter(function (v) { var t = M.designTest(abInputs(v)); return t.valid; });
+    var pts = xs.map(function (v) { return M.designTest(abInputs(v)); });
+    var ns = pts.map(function (p) { return p.nPer; });
+    cards.ab.chart.set({
+      ariaLabel: 'Players needed per variant against the minimum detectable effect, both on log scales', x: xs, xScale: 'log', yScale: 'log',
+      xTicks: (rel ? [1, 2, 5, 10, 20, 50] : [0.5, 1, 2, 5, 10, 20]).filter(function (v) { return v >= xs[0] && v <= xs[xs.length - 1]; }),
+      xTickFmt: function (v) { return rel ? v + '%' : v + ' pp'; }, legend: false, endLabels: false, height: 280,
+      series: [{ id: 'n', name: 'Players per variant', color: 'var(--c-live)', values: ns, end: false }],
+      markers: [{ x: ab.mde, series: 'n', label: F.int(d.nPer) }],
+      yTickFmt: function (v) { return v >= 1e6 ? v / 1e6 + 'M' : v >= 1e3 ? v / 1e3 + 'K' : String(v); }, tipFmt: F.int,
+      tipTitle: function (k) { return 'Effect ' + effectText(xs[k], ab.mdeMode) + ', ' + F.pct(pts[k].p1 * 100, 1) + ' to ' + F.pct(pts[k].p2 * 100, 1); },
+      tipExtra: function (k) { return [{ name: 'Days to ' + ab.confidence + '%', value: String(pts[k].totalDays), kind: 'none' }, { name: 'Total players', value: F.int(pts[k].nTotal), kind: 'none' }]; }
+    });
+    var effHead = 'Effect size, ' + (rel ? 'relative' : 'absolute');
+    cards.ab.table = { caption: 'Players per variant by effect size', head: [effHead, 'Target rate', 'Per variant', 'Total', 'Days'],
+      rows: xs.map(function (v, k) { return [shortEffect(v, ab.mdeMode), F.pct(pts[k].p2 * 100, 2), F.int(pts[k].nPer), F.int(pts[k].nTotal), String(pts[k].totalDays)]; }) };
+    cards.ab.refresh();
+    /* sensitivity table */
+    var mult = [0.5, 0.75, 1, 1.5, 2], rows = [], cur = 2;
+    mult.forEach(function (mu) {
+      var v = Number((ab.mde * mu).toFixed(3)), t = M.designTest(abInputs(v));
+      rows.push(t.valid ? [shortEffect(v, ab.mdeMode) + (mu === 1 ? ' (current)' : ''), F.pct(t.p2 * 100, 2), F.int(t.nPer), F.int(t.nTotal), String(t.totalDays)] : [shortEffect(v, ab.mdeMode), 'not possible', '–', '–', '–']);
+    });
+    V.table($('#ab-sens'), { head: [effHead, 'Target rate', 'Per variant', 'Total', 'Days'], rows: rows, highlight: cur });
+    setText('#ab-formula', 'Players per variant = (z(1−α/2)·√(2·p̄·(1−p̄)) + z(power)·√(p₁(1−p₁) + p₂(1−p₂)))² ÷ (p₂ − p₁)², a two-sided two-proportion z-test. With more than one variant against control, α is split across the comparisons (Bonferroni). Days = total players ÷ players entering the test per day, plus the days the metric needs to mature (7 for D7 retention).');
+  }
+
+  /* ---------------- spec generator ---------------- */
+  function buildSpec() {
+    var tolWrap = $('#sp-tol-mount');
+    var f = makeField({ id: 'sp-tol', label: 'D1 guardrail tolerance', unit: 'pp', range: function () { return { min: 0.1, max: 3, step: 0.1 }; },
+      get: function () { return specP.tol; }, set: function (v) { specP.tol = v; } });
+    tolWrap.appendChild(f.el);
+    var seg = segmented({ label: 'Spec view', options: [{ v: 'preview', t: 'Preview' }, { v: 'md', t: 'Markdown' }], get: function () { return specP.view; }, set: function (v) { specP.view = v; } });
+    $('#sp-view-mount').appendChild(seg.el);
+    $('#sp-name').addEventListener('input', function (e) { specP.name = e.target.value; schedule(); });
+    $('#sp-copy').addEventListener('click', copySpec);
+    $('#sp-dl').addEventListener('click', downloadSpec);
+    $('#spec-toc').addEventListener('click', function (e) {
+      var a = e.target.closest('a'); if (!a) return; e.preventDefault();
+      var t = document.getElementById(a.getAttribute('data-target')); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  }
+  var lastDoc = null, lastMd = '';
+  function renderSpec() {
+    var sim = M.compute(state);
+    lastDoc = S.build({ sim: sim, name: specP.name, tolPp: specP.tol, ab: { cohort: ab.cohort, allocation: ab.allocation / 100, confidence: ab.confidence / 100, power: ab.power / 100 } });
+    lastMd = S.toMarkdown(lastDoc);
+    $('#spec-doc').innerHTML = S.toHtml(lastDoc);
+    $('#spec-md').textContent = lastMd;
+    var toc = $('#spec-toc'); toc.textContent = '';
+    lastDoc.sections.forEach(function (sec, i) { var a = el('a', null, (i + 1) + '. ' + sec.title); a.href = '#spec-' + sec.id; a.setAttribute('data-target', 'spec-' + sec.id); toc.appendChild(a); });
+    var md = specP.view === 'md';
+    $('#spec-wrap').hidden = md; $('#spec-md').hidden = !md;
+  }
+  function copyText(text) {
+    if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text);
+    return new Promise(function (res, rej) {
+      var ta = document.createElement('textarea'); ta.value = text; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;opacity:0;top:0;left:0';
+      document.body.appendChild(ta); ta.select();
+      var ok = false; try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+      document.body.removeChild(ta); ok ? res() : rej(new Error('copy blocked'));
+    });
+  }
+  function copySpec() {
+    if (!lastMd) renderSpec();
+    var btn = $('#sp-copy');
+    copyText(lastMd).then(function () {
+      toast('Spec copied as Markdown'); var old = btn.textContent; btn.textContent = 'Copied'; setTimeout(function () { btn.textContent = old; }, 1600);
+    }, function () {
+      specP.view = 'md'; syncAll(false); renderSpec();
+      var pre = $('#spec-md'), range = document.createRange(); range.selectNodeContents(pre);
+      var sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(range);
+      toast('Copy was blocked. The Markdown is selected: press Ctrl+C or Cmd+C.');
+    });
+  }
+  function downloadSpec() {
+    if (!lastMd) renderSpec();
+    var name = S.cleanName(specP.name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'event';
+    var blob = new Blob([lastMd], { type: 'text/markdown;charset=utf-8' }), url = URL.createObjectURL(blob), a = document.createElement('a');
+    a.href = url; a.download = name + '-spec.md'; document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1500);
+  }
+
+  /* ---------------- toast ---------------- */
+  var toastTimer = 0;
+  function toast(msg) {
+    var t = $('#toast'); t.textContent = msg; t.hidden = false;
+    clearTimeout(toastTimer); toastTimer = setTimeout(function () { t.hidden = true; }, 3200);
+  }
+
+  /* ---------------- tabs ---------------- */
+  var TABS = ['simulator', 'ab-test', 'spec'], initialised = false;
+  function render() { if (activeTab === 'simulator') renderSim(); else if (activeTab === 'ab-test') renderAB(); else renderSpec(); }
+  function selectTab(id) {
+    activeTab = id;
+    TABS.forEach(function (t) {
+      var on = t === id, tab = $('#tab-' + t);
+      tab.setAttribute('aria-selected', String(on)); tab.tabIndex = on ? 0 : -1; $('#panel-' + t).hidden = !on;
+    });
+    V.hideTip(); render(); V.refresh();
+  }
+  function route() {
+    var id = (location.hash || '').replace('#', '');
+    if (TABS.indexOf(id) < 0) { if (initialised) return; id = 'simulator'; }
+    selectTab(id);
+  }
+  function buildTabs() {
+    TABS.forEach(function (t, i) {
+      var tab = $('#tab-' + t);
+      tab.addEventListener('click', function () { if (location.hash !== '#' + t) location.hash = t; else selectTab(t); });
+      tab.addEventListener('keydown', function (e) {
+        var d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+        if (e.key === 'Home') d = -i; if (e.key === 'End') d = TABS.length - 1 - i;
+        if (!d) return; e.preventDefault();
+        var n = TABS[(i + d + TABS.length) % TABS.length]; location.hash = n; $('#tab-' + n).focus();
+      });
+    });
+    window.addEventListener('hashchange', route);
+  }
+
+  /* ---------------- self-test badge ---------------- */
+  function selfChecks() {
+    var list = M.selfChecks(), ok = list.filter(function (c) { return c.pass; }).length, all = ok === list.length;
+    var sum = $('#chk-sum'); sum.textContent = '';
+    sum.appendChild(el('span', 'badge ' + (all ? 'ok' : 'bad'), (all ? '✓ ' : '⚠ ') + ok + ' of ' + list.length + ' model self-tests passed'));
+    var ul = $('#chk-list'); ul.textContent = '';
+    list.forEach(function (c) {
+      var li = el('li'); li.appendChild(el('span', null, c.pass ? '✓' : '✗'));
+      var d = el('div'); d.appendChild(el('span', null, c.name)); d.appendChild(el('span', 'd', '  ' + c.detail)); li.appendChild(d); ul.appendChild(li);
+    });
+    return list;
+  }
+
+  /* ---------------- init ---------------- */
+  buildSim(); buildAB(); buildSpec(); buildCharts(); buildTabs();
+  syncAll(false);
+  selfChecks();
+  route(); initialised = true;
+  window.addEventListener('beforeprint', function () { specP.view = 'preview'; });
+})();
+
+</script>
+</body>
+</html>
