@@ -4,7 +4,7 @@ A single-page product-management case study. It models what a LiveOps package co
 
 ![The KPI simulator](screenshot.png)
 
-**Live demo:** `https://YOUR-USERNAME.github.io/YOUR-REPO/` (replace after publishing, see [Run it and host it](#run-it-and-host-it))
+**Live demo:** https://tomomandickg-droid.github.io/paperio-2-simulator/ (live once the repository is published, see [Run it and host it](#run-it-and-host-it))
 
 > **Unofficial case study.** Not affiliated with, endorsed by or sponsored by Voodoo. Paper.io 2 is a trademark of its owner and is used here only to name the example game. Every number in this tool is an illustrative assumption, not real game data.
 
@@ -136,10 +136,10 @@ The footer shows "10 of 10 model self-tests passed", computed in your browser on
 
 Open `index.html` in any browser. There is no build step and no server.
 
-**GitHub Pages.** Create a repository, upload `index.html`, `README.md` and `screenshot.png` to the root, then go to *Settings → Pages*, choose *Deploy from a branch*, select `main` and `/ (root)`, and save. The site appears at `https://YOUR-USERNAME.github.io/YOUR-REPO/` after a minute.
+**GitHub Pages.** Create a public repository named `paperio-2-simulator`, upload `index.html`, `README.md` and `screenshot.png` to the root, then go to *Settings → Pages*, choose *Deploy from a branch*, select `main` and `/ (root)`, and save. The site appears at `https://tomomandickg-droid.github.io/paperio-2-simulator/` after a minute. A different repository name gives a different address, so the live-demo link above would need to change with it.
 
 **Vercel.** Import the same repository, leave the framework as *Other*, leave the build command empty, and deploy.
 
 ## How it was made
 
-The product brief, the default assumptions and the three LiveOps hypotheses are by Tomo Mandić. The model, charts and interface were generated with Claude Code from that brief and checked with the self-tests above.
+The product brief and the three LiveOps hypotheses (Toggles A, B and C) were supplied by Tomo Mandić. The model, the charts, the spec text, the interface and the default inputs that are not in the brief were produced with Claude Code from that brief. The model is checked by the self-tests above.
